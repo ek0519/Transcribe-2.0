@@ -1,0 +1,205 @@
+"""Service for managing background transcription jobs."""
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+import threading
+import uuid
+
+from app.schemas import JobResponse, JobStatus, YouTubeJobRequest
+from app.services.download_service import DownloadService
+from app.services.model_service import ModelService
+from app.services.transcript_service import TranscriptService
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class JobService:
+    """Coordinates async download, MLX inference, and transcript persistence."""
+
+    def __init__(
+        self,
+        download_service: DownloadService,
+        model_service: ModelService,
+        transcript_service: TranscriptService,
+    ) -> None:
+        self.download_service = download_service
+        self.model_service = model_service
+        self.transcript_service = transcript_service
+        self._jobs: dict[str, JobResponse] = {}
+        self._lock = threading.Lock()
+        self._executor = ThreadPoolExecutor(max_workers=2)
+
+    def list_jobs(self) -> list[JobResponse]:
+        with self._lock:
+            return sorted(self._jobs.values(), key=lambda j: j.created_at, reverse=True)
+
+    def get_job(self, job_id: str) -> JobResponse | None:
+        with self._lock:
+            return self._jobs.get(job_id)
+
+    def _update_job(self, job_id: str, **updates: object) -> None:
+        with self._lock:
+            job = self._jobs[job_id]
+            self._jobs[job_id] = job.model_copy(
+                update={**updates, "updated_at": _now()}
+            )
+
+    def submit_youtube_job(self, req: YouTubeJobRequest) -> JobResponse:
+        job_id = uuid.uuid4().hex[:12]
+        now = _now()
+        job = JobResponse(
+            job_id=job_id,
+            status=JobStatus.queued,
+            source_type="youtube",
+            source=req.url,
+            model=self.model_service.resolve_model(req.model),
+            language=req.language,
+            traditional_chinese=req.traditional_chinese,
+            created_at=now,
+            updated_at=now,
+        )
+        with self._lock:
+            self._jobs[job_id] = job
+
+        self._executor.submit(self._run_youtube_job, job_id, req)
+        return job
+
+    def submit_upload_job(
+        self,
+        raw_path: Path,
+        filename: str,
+        model: str,
+        language: str,
+        punctuation: bool,
+        vad: bool,
+        max_tokens: int,
+        traditional_chinese: bool,
+    ) -> JobResponse:
+        job_id = uuid.uuid4().hex[:12]
+        now = _now()
+        job = JobResponse(
+            job_id=job_id,
+            status=JobStatus.queued,
+            source_type="upload",
+            source=filename,
+            title=Path(filename).stem,
+            model=self.model_service.resolve_model(model),
+            language=language,
+            traditional_chinese=traditional_chinese,
+            created_at=now,
+            updated_at=now,
+        )
+        with self._lock:
+            self._jobs[job_id] = job
+
+        self._executor.submit(
+            self._run_upload_job,
+            job_id,
+            raw_path,
+            filename,
+            model,
+            language,
+            punctuation,
+            vad,
+            max_tokens,
+            traditional_chinese,
+        )
+        return job
+
+    def _run_youtube_job(self, job_id: str, req: YouTubeJobRequest) -> None:
+        try:
+            self._update_job(job_id, status=JobStatus.downloading)
+            wav_path, title = self.download_service.download_youtube_audio(req.url)
+            self._update_job(job_id, status=JobStatus.transcribing, title=title)
+
+            payload = self.model_service.transcribe(
+                audio_path=wav_path,
+                model_arg=req.model,
+                language=req.language,
+                punctuation=req.punctuation,
+                vad=req.vad,
+                max_tokens=req.max_tokens,
+            )
+            payload["title"] = title
+            payload["source"] = req.url
+            payload["audio"] = str(wav_path)
+
+            txt_path, json_path, payload = self.transcript_service.postprocess_and_save(
+                stem=wav_path.stem,
+                payload=payload,
+                language=req.language,
+                traditional_chinese=req.traditional_chinese,
+            )
+            self._update_job(
+                job_id,
+                status=JobStatus.completed,
+                load_time_s=payload["load_time_s"],
+                infer_time_s=payload["infer_time_s"],
+                generation_tps=payload["generation_tps"],
+                text=payload["text"],
+                segments=payload["segments"],
+                txt_path=str(txt_path),
+                json_path=str(json_path),
+            )
+        except Exception as exc:
+            self._update_job(job_id, status=JobStatus.failed, error=str(exc))
+
+    def _run_upload_job(
+        self,
+        job_id: str,
+        raw_path: Path,
+        filename: str,
+        model: str,
+        language: str,
+        punctuation: bool,
+        vad: bool,
+        max_tokens: int,
+        traditional_chinese: bool,
+    ) -> None:
+        try:
+            self._update_job(job_id, status=JobStatus.downloading)
+            wav_path = raw_path.with_suffix(".wav")
+            if raw_path.suffix.lower() != ".wav":
+                self.download_service.normalize_to_wav(raw_path, wav_path)
+            else:
+                wav_path = raw_path
+
+            self._update_job(job_id, status=JobStatus.transcribing)
+            payload = self.model_service.transcribe(
+                audio_path=wav_path,
+                model_arg=model,
+                language=language,
+                punctuation=punctuation,
+                vad=vad,
+                max_tokens=max_tokens,
+            )
+            title = Path(filename).stem
+            payload["title"] = title
+            payload["source"] = filename
+            payload["audio"] = str(wav_path)
+
+            txt_path, json_path, payload = self.transcript_service.postprocess_and_save(
+                stem=f"{job_id}_{title}",
+                payload=payload,
+                language=language,
+                traditional_chinese=traditional_chinese,
+            )
+            self._update_job(
+                job_id,
+                status=JobStatus.completed,
+                load_time_s=payload["load_time_s"],
+                infer_time_s=payload["infer_time_s"],
+                generation_tps=payload["generation_tps"],
+                text=payload["text"],
+                segments=payload["segments"],
+                txt_path=str(txt_path),
+                json_path=str(json_path),
+            )
+        except Exception as exc:
+            self._update_job(job_id, status=JobStatus.failed, error=str(exc))
+
+    def shutdown(self) -> None:
+        self._executor.shutdown(wait=False)

@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local media cache & transcription outputs
+downloads/
+outputs/
+outputs_nano/
+*.wav
+*.webm
+*.mp3
+*.m4a
+*.mp4
+
+# Environment & logs
+.env
+.env.*
+*.log
+
+# macOS & IDE
+.DS_Store
+.idea/
+.vscode/

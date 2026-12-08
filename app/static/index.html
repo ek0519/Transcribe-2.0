@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cohere Transcribe 2.0 · 即時語音轉文字</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --panel-border: #232f44;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --danger: #ef4444;
+      --success: #10b981;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", sans-serif;
+      background: radial-gradient(circle at top right, #162238, var(--bg) 55%);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      padding: 28px 16px;
+    }
+    .container {
+      width: 100%;
+      max-width: 880px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .subtitle {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.ready { background: var(--success); }
+    .dot.recording { background: var(--danger); animation: pulse 1.2s infinite; }
+    .dot.loading { background: var(--warn); }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      color: #fff;
+      background: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:active { transform: scale(0.98); }
+    button.recording { background: var(--danger); }
+    button.recording:hover { background: #dc2626; }
+    button.secondary {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+    }
+    button.secondary:hover { background: #273549; }
+
+    label.field {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    select {
+      background: #0f1520;
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.85rem;
+    }
+    .spacer { flex: 1; }
+
+    .meter-wrap {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .meter-track {
+      flex: 1;
+      height: 8px;
+      background: #0c111a;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--panel-border);
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3b82f6, #10b981);
+      transition: width 0.06s linear;
+    }
+    .meter-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      min-width: 72px;
+      text-align: right;
+    }
+
+    .transcript-box {
+      min-height: 400px;
+      max-height: 62vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      line-height: 1.7;
+      font-size: 1.05rem;
+    }
+    .empty-hint {
+      color: var(--muted);
+      text-align: center;
+      margin: auto 0;
+      font-size: 0.95rem;
+    }
+    .segment {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 10px 12px;
+      background: rgba(255, 255, 255, 0.025);
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .segment-meta {
+      display: flex;
+      gap: 10px;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .partial-line {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(59, 130, 246, 0.09);
+      border: 1px dashed rgba(59, 130, 246, 0.4);
+      color: #bfdbfe;
+      display: none;
+    }
+    .partial-line.active { display: block; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Cohere Transcribe 2.0 · 即時語音轉文字</h1>
+        <div class="subtitle">Apple Silicon MLX 本地端即時推論（WebSocket 串流）</div>
+      </div>
+      <div class="badge">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText">待機中</span>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="controls">
+        <button id="toggleBtn">開始即時收音</button>
+
+        <label class="field">
+          模型
+          <select id="modelSelect">
+            <option value="nano" selected>Nano BF16 (極速)</option>
+            <option value="2b">2B BF16 (高精度)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          語言
+          <select id="langSelect">
+            <option value="zh" selected>中文 (繁體)</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+          </select>
+        </label>
+
+        <div class="spacer"></div>
+        <button id="copyBtn" class="secondary">複製全文</button>
+        <button id="clearBtn" class="secondary">清除</button>
+      </div>
+
+      <div class="meter-wrap">
+        <div class="meter-track"><div id="meterFill" class="meter-fill"></div></div>
+        <div id="meterLabel" class="meter-label">靜音</div>
+      </div>
+    </div>
+
+    <div class="card transcript-box" id="transcriptBox">
+      <div class="empty-hint" id="emptyHint">點擊「開始即時收音」並允許麥克風權限，說話後將自動分段顯示即時逐字稿。</div>
+      <div id="segments"></div>
+      <div id="partialLine" class="partial-line"></div>
+    </div>
+  </div>
+
+  <script>
+    const toggleBtn = document.getElementById("toggleBtn");
+    const modelSelect = document.getElementById("modelSelect");
+    const langSelect = document.getElementById("langSelect");
+    const copyBtn = document.getElementById("copyBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const meterFill = document.getElementById("meterFill");
+    const meterLabel = document.getElementById("meterLabel");
+    const transcriptBox = document.getElementById("transcriptBox");
+    const emptyHint = document.getElementById("emptyHint");
+    const segmentsEl = document.getElementById("segments");
+    const partialLine = document.getElementById("partialLine");
+
+    let ws = null;
+    let audioCtx = null;
+    let mediaStream = null;
+    let processor = null;
+    let isRecording = false;
+    const TARGET_SR = 16000;
+
+    function setStatus(state, text) {
+      statusDot.className = "dot " + state;
+      statusText.textContent = text;
+    }
+
+    function downsampleTo16k(input, inputRate) {
+      if (inputRate === TARGET_SR) return input;
+      const ratio = inputRate / TARGET_SR;
+      const outLen = Math.floor(input.length / ratio);
+      const out = new Float32Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        const idx = i * ratio;
+        const i0 = Math.floor(idx);
+        const i1 = Math.min(i0 + 1, input.length - 1);
+        const frac = idx - i0;
+        out[i] = input[i0] * (1 - frac) + input[i1] * frac;
+      }
+      return out;
+    }
+
+    function appendFinalSegment(msg) {
+      emptyHint.style.display = "none";
+      partialLine.classList.remove("active");
+      partialLine.textContent = "";
+
+      const now = new Date().toLocaleTimeString("zh-TW", { hour12: false });
+      const div = document.createElement("div");
+      div.className = "segment";
+      div.innerHTML = `
+        <div class="segment-meta">
+          <span>${now}</span>
+          <span>音訊 ${msg.duration_s}s · 推論 ${msg.infer_time_s}s</span>
+        </div>
+        <div></div>
+      `;
+      div.lastElementChild.textContent = msg.text;
+      segmentsEl.appendChild(div);
+      transcriptBox.scrollTop = transcriptBox.scrollHeight;
+    }
+
+    async function startRecording() {
+      const model = modelSelect.value;
+      const language = langSelect.value;
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const wsUrl = `${proto}//${location.host}/api/v1/ws/transcribe?model=${encodeURIComponent(model)}&language=${encodeURIComponent(language)}&traditional_chinese=true`;
+
+      setStatus("loading", "載入模型中...");
+      ws = new WebSocket(wsUrl);
+      ws.binaryType = "arraybuffer";
+
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "ready") {
+          setStatus("recording", `聆聽中 (${model})`);
+        } else if (msg.type === "partial") {
+          emptyHint.style.display = "none";
+          partialLine.textContent = msg.text;
+          partialLine.classList.add("active");
+          transcriptBox.scrollTop = transcriptBox.scrollHeight;
+        } else if (msg.type === "final") {
+          appendFinalSegment(msg);
+        }
+      };
+
+      ws.onerror = () => setStatus("", "WebSocket 連線錯誤");
+      ws.onclose = () => {
+        if (isRecording) stopRecording();
+      };
+
+      await new Promise((resolve, reject) => {
+        ws.onopen = resolve;
+        ws.onerror = reject;
+      });
+
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 }
+      });
+
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: TARGET_SR });
+      const source = audioCtx.createMediaStreamSource(mediaStream);
+      processor = audioCtx.createScriptProcessor(4096, 1, 1);
+
+      processor.onaudioprocess = (e) => {
+        const input = e.inputBuffer.getChannelData(0);
+        let sum = 0;
+        for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+        const rms = Math.sqrt(sum / input.length);
+        const pct = Math.min(100, Math.round(rms * 450));
+        meterFill.style.width = pct + "%";
+        meterLabel.textContent = rms >= 0.012 ? "收音中" : "靜音";
+
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          const pcm16k = downsampleTo16k(input, audioCtx.sampleRate);
+          ws.send(pcm16k.buffer);
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(audioCtx.destination);
+
+      isRecording = true;
+      toggleBtn.textContent = "停止收音";
+      toggleBtn.classList.add("recording");
+    }
+
+    function stopRecording() {
+      isRecording = false;
+      toggleBtn.textContent = "開始即時收音";
+      toggleBtn.classList.remove("recording");
+      meterFill.style.width = "0%";
+      meterLabel.textContent = "靜音";
+
+      if (processor) { processor.disconnect(); processor = null; }
+      if (audioCtx) { audioCtx.close(); audioCtx = null; }
+      if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "commit" }));
+        setTimeout(() => { if (ws) ws.close(); ws = null; }, 350);
+      }
+      setStatus("", "待機中");
+    }
+
+    toggleBtn.addEventListener("click", () => {
+      if (isRecording) stopRecording();
+      else startRecording().catch((err) => {
+        alert("無法啟動麥克風或連線: " + err.message);
+        stopRecording();
+      });
+    });
+
+    function pushConfig() {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        setStatus("loading", "切換設定中...");
+        ws.send(JSON.stringify({
+          type: "config",
+          model: modelSelect.value,
+          language: langSelect.value,
+          traditional_chinese: true,
+        }));
+      }
+    }
+    modelSelect.addEventListener("change", pushConfig);
+    langSelect.addEventListener("change", pushConfig);
+
+    clearBtn.addEventListener("click", () => {
+      segmentsEl.innerHTML = "";
+      partialLine.textContent = "";
+      partialLine.classList.remove("active");
+      emptyHint.style.display = "block";
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "clear" }));
+      }
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      const texts = Array.from(segmentsEl.querySelectorAll(".segment > div:last-child"))
+        .map(el => el.textContent.trim())
+        .filter(Boolean);
+      if (partialLine.classList.contains("active") && partialLine.textContent.trim()) {
+        texts.push(partialLine.textContent.trim());
+      }
+      if (!texts.length) return;
+      await navigator.clipboard.writeText(texts.join("\n"));
+      const old = copyBtn.textContent;
+      copyBtn.textContent = "已複製！";
+      setTimeout(() => { copyBtn.textContent = old; }, 1200);
+    });
+  </script>
+</body>
+</html>
