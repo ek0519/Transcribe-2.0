@@ -1,10 +1,20 @@
 """Service for downloading YouTube audio and normalizing uploaded media to 16kHz mono WAV."""
 
 import re
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from app.config import DOWNLOAD_DIR
+
+
+def _resolve_yt_dlp() -> str:
+    """Resolve yt-dlp executable, preferring the active venv before PATH."""
+    venv_bin = Path(sys.executable).resolve().parent / "yt-dlp"
+    if venv_bin.exists():
+        return str(venv_bin)
+    return shutil.which("yt-dlp") or "yt-dlp"
 
 
 def sanitize_filename(name: str) -> str:
@@ -23,7 +33,7 @@ class DownloadService:
     def fetch_youtube_info(self, url: str) -> dict[str, str | None]:
         """Fetch YouTube video ID, title, duration string, and language without downloading."""
         cmd = [
-            "yt-dlp",
+            _resolve_yt_dlp(),
             "--no-playlist",
             "--print",
             "%(id)s\t%(title)s\t%(duration_string)s\t%(language)s",
@@ -55,7 +65,7 @@ class DownloadService:
             return wav_path, title
 
         cmd = [
-            "yt-dlp",
+            _resolve_yt_dlp(),
             "--no-playlist",
             "-x",
             "--audio-format",
