@@ -15,3 +15,4 @@ MODEL_ALIASES: dict[str, str] = {
 
 DEFAULT_MODEL = "2b"
 DEFAULT_LANGUAGE = "zh"
+DEFAULT_TRANSLATE_MODEL = "pfnet/plamo-3-translate-0.8b-MLX-4bit"

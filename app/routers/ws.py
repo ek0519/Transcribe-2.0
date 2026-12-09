@@ -23,16 +23,19 @@ async def ws_transcribe(
     model: str = "nano",
     language: str = "zh",
     traditional_chinese: bool = True,
+    translate_to: str | None = None,
 ) -> None:
     """Stream 16kHz float32 mono PCM over WebSocket and emit partial/final transcripts."""
     await websocket.accept()
 
     model_service = websocket.app.state.model_service
     transcript_service = websocket.app.state.transcript_service
+    translation_service = websocket.app.state.translation_service
 
     active_model = model
     active_lang = language
     active_tc = traditional_chinese
+    active_translate_to = translate_to or None
 
     model_id, load_time = await asyncio.to_thread(model_service.switch_model, active_model)
     await websocket.send_json(
@@ -41,6 +44,7 @@ async def ws_transcribe(
             "model": model_id,
             "language": active_lang,
             "traditional_chinese": active_tc,
+            "translate_to": active_translate_to,
             "load_time_s": load_time,
         }
     )
@@ -76,15 +80,24 @@ async def ws_transcribe(
         text = transcript_service.convert_text(res["text"], active_lang, active_tc)
         if not text:
             return
-        await websocket.send_json(
-            {
-                "type": msg_type,
-                "text": text,
-                "infer_time_s": res["infer_time_s"],
-                "duration_s": round(len(audio) / SAMPLE_RATE, 2),
-                "model": res["model"],
-            }
-        )
+        payload = {
+            "type": msg_type,
+            "text": text,
+            "infer_time_s": res["infer_time_s"],
+            "duration_s": round(len(audio) / SAMPLE_RATE, 2),
+            "model": res["model"],
+        }
+        if msg_type == "final" and active_translate_to:
+            tr = await asyncio.to_thread(
+                translation_service.translate,
+                text,
+                active_translate_to,
+                active_lang,
+            )
+            payload["translate_to"] = active_translate_to
+            payload["translated_text"] = tr["text"]
+            payload["translate_time_s"] = tr["translate_time_s"]
+        await websocket.send_json(payload)
 
     try:
         while True:
@@ -99,6 +112,8 @@ async def ws_transcribe(
                     active_model = data.get("model", active_model)
                     active_lang = data.get("language", active_lang)
                     active_tc = bool(data.get("traditional_chinese", active_tc))
+                    if "translate_to" in data:
+                        active_translate_to = data.get("translate_to") or None
                     new_id, lt = await asyncio.to_thread(
                         model_service.switch_model, active_model
                     )
@@ -108,6 +123,7 @@ async def ws_transcribe(
                             "model": new_id,
                             "language": active_lang,
                             "traditional_chinese": active_tc,
+                            "translate_to": active_translate_to,
                             "load_time_s": lt,
                         }
                     )

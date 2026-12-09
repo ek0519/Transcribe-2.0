@@ -10,6 +10,7 @@ from app.schemas import JobResponse, JobStatus, YouTubeJobRequest
 from app.services.download_service import DownloadService
 from app.services.model_service import ModelService
 from app.services.transcript_service import TranscriptService
+from app.services.translation_service import TranslationService
 
 
 def _now() -> datetime:
@@ -24,10 +25,12 @@ class JobService:
         download_service: DownloadService,
         model_service: ModelService,
         transcript_service: TranscriptService,
+        translation_service: TranslationService | None = None,
     ) -> None:
         self.download_service = download_service
         self.model_service = model_service
         self.transcript_service = transcript_service
+        self.translation_service = translation_service
         self._jobs: dict[str, JobResponse] = {}
         self._lock = threading.Lock()
         self._executor = ThreadPoolExecutor(max_workers=2)
@@ -58,6 +61,7 @@ class JobService:
             model=self.model_service.resolve_model(req.model),
             language=req.language,
             traditional_chinese=req.traditional_chinese,
+            translate_to=req.translate_to,
             created_at=now,
             updated_at=now,
         )
@@ -77,6 +81,7 @@ class JobService:
         vad: bool,
         max_tokens: int,
         traditional_chinese: bool,
+        translate_to: str | None = None,
     ) -> JobResponse:
         job_id = uuid.uuid4().hex[:12]
         now = _now()
@@ -89,6 +94,7 @@ class JobService:
             model=self.model_service.resolve_model(model),
             language=language,
             traditional_chinese=traditional_chinese,
+            translate_to=translate_to,
             created_at=now,
             updated_at=now,
         )
@@ -106,6 +112,7 @@ class JobService:
             vad,
             max_tokens,
             traditional_chinese,
+            translate_to,
         )
         return job
 
@@ -127,6 +134,16 @@ class JobService:
             payload["source"] = req.url
             payload["audio"] = str(wav_path)
 
+            if req.translate_to and self.translation_service is not None:
+                tr = self.translation_service.translate(
+                    payload["text"],
+                    target_lang=req.translate_to,
+                    source_lang=req.language,
+                )
+                payload["translate_to"] = req.translate_to
+                payload["translated_text"] = tr["text"]
+                payload["translate_time_s"] = tr["translate_time_s"]
+
             txt_path, json_path, payload = self.transcript_service.postprocess_and_save(
                 stem=wav_path.stem,
                 payload=payload,
@@ -138,8 +155,10 @@ class JobService:
                 status=JobStatus.completed,
                 load_time_s=payload["load_time_s"],
                 infer_time_s=payload["infer_time_s"],
+                translate_time_s=payload.get("translate_time_s"),
                 generation_tps=payload["generation_tps"],
                 text=payload["text"],
+                translated_text=payload.get("translated_text"),
                 segments=payload["segments"],
                 txt_path=str(txt_path),
                 json_path=str(json_path),
@@ -158,6 +177,7 @@ class JobService:
         vad: bool,
         max_tokens: int,
         traditional_chinese: bool,
+        translate_to: str | None = None,
     ) -> None:
         try:
             self._update_job(job_id, status=JobStatus.downloading)
@@ -181,6 +201,16 @@ class JobService:
             payload["source"] = filename
             payload["audio"] = str(wav_path)
 
+            if translate_to and self.translation_service is not None:
+                tr = self.translation_service.translate(
+                    payload["text"],
+                    target_lang=translate_to,
+                    source_lang=language,
+                )
+                payload["translate_to"] = translate_to
+                payload["translated_text"] = tr["text"]
+                payload["translate_time_s"] = tr["translate_time_s"]
+
             txt_path, json_path, payload = self.transcript_service.postprocess_and_save(
                 stem=f"{job_id}_{title}",
                 payload=payload,
@@ -192,8 +222,10 @@ class JobService:
                 status=JobStatus.completed,
                 load_time_s=payload["load_time_s"],
                 infer_time_s=payload["infer_time_s"],
+                translate_time_s=payload.get("translate_time_s"),
                 generation_tps=payload["generation_tps"],
                 text=payload["text"],
+                translated_text=payload.get("translated_text"),
                 segments=payload["segments"],
                 txt_path=str(txt_path),
                 json_path=str(json_path),

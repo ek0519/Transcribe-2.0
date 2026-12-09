@@ -30,6 +30,7 @@ def create_upload_job(
     vad: bool = Form(True),
     max_tokens: int = Form(512),
     traditional_chinese: bool = Form(True),
+    translate_to: str | None = Form(None),
 ) -> JobResponse:
     filename = file.filename or "upload.wav"
     safe_name = sanitize_filename(Path(filename).stem) + Path(filename).suffix
@@ -47,6 +48,7 @@ def create_upload_job(
         vad=vad,
         max_tokens=max_tokens,
         traditional_chinese=traditional_chinese,
+        translate_to=translate_to,
     )
 
 

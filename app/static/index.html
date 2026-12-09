@@ -190,6 +190,11 @@
       font-size: 0.75rem;
       color: var(--muted);
     }
+    .segment-trans {
+      margin-top: 2px;
+      color: #93c5fd;
+      font-size: 0.96rem;
+    }
     .partial-line {
       padding: 10px 12px;
       border-radius: 10px;
@@ -199,6 +204,18 @@
       display: none;
     }
     .partial-line.active { display: block; }
+    .error-banner {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+    .error-banner.active { display: block; }
   </style>
 </head>
 <body>
@@ -236,6 +253,17 @@
           </select>
         </label>
 
+        <label class="field">
+          翻譯
+          <select id="translateSelect">
+            <option value="" selected>不翻譯</option>
+            <option value="zh-TW">→ 繁體中文</option>
+            <option value="en">→ English</option>
+            <option value="ja">→ 日本語</option>
+            <option value="ko">→ 한국어</option>
+          </select>
+        </label>
+
         <div class="spacer"></div>
         <button id="copyBtn" class="secondary">複製全文</button>
         <button id="clearBtn" class="secondary">清除</button>
@@ -245,6 +273,7 @@
         <div class="meter-track"><div id="meterFill" class="meter-fill"></div></div>
         <div id="meterLabel" class="meter-label">靜音</div>
       </div>
+      <div id="errorBanner" class="error-banner"></div>
     </div>
 
     <div class="card transcript-box" id="transcriptBox">
@@ -258,12 +287,14 @@
     const toggleBtn = document.getElementById("toggleBtn");
     const modelSelect = document.getElementById("modelSelect");
     const langSelect = document.getElementById("langSelect");
+    const translateSelect = document.getElementById("translateSelect");
     const copyBtn = document.getElementById("copyBtn");
     const clearBtn = document.getElementById("clearBtn");
     const statusDot = document.getElementById("statusDot");
     const statusText = document.getElementById("statusText");
     const meterFill = document.getElementById("meterFill");
     const meterLabel = document.getElementById("meterLabel");
+    const errorBanner = document.getElementById("errorBanner");
     const transcriptBox = document.getElementById("transcriptBox");
     const emptyHint = document.getElementById("emptyHint");
     const segmentsEl = document.getElementById("segments");
@@ -279,6 +310,16 @@
     function setStatus(state, text) {
       statusDot.className = "dot " + state;
       statusText.textContent = text;
+    }
+
+    function showError(msg) {
+      errorBanner.textContent = msg;
+      errorBanner.classList.add("active");
+    }
+
+    function clearError() {
+      errorBanner.textContent = "";
+      errorBanner.classList.remove("active");
     }
 
     function downsampleTo16k(input, inputRate) {
@@ -304,27 +345,67 @@
       const now = new Date().toLocaleTimeString("zh-TW", { hour12: false });
       const div = document.createElement("div");
       div.className = "segment";
+      const transBadge = msg.translate_time_s != null ? ` · 翻譯 ${msg.translate_time_s}s` : "";
       div.innerHTML = `
         <div class="segment-meta">
           <span>${now}</span>
-          <span>音訊 ${msg.duration_s}s · 推論 ${msg.infer_time_s}s</span>
+          <span>音訊 ${msg.duration_s}s · 推論 ${msg.infer_time_s}s${transBadge}</span>
         </div>
-        <div></div>
+        <div class="segment-orig"></div>
+        ${msg.translated_text ? '<div class="segment-trans"></div>' : ''}
       `;
-      div.lastElementChild.textContent = msg.text;
+      div.querySelector(".segment-orig").textContent = msg.text;
+      if (msg.translated_text) {
+        div.querySelector(".segment-trans").textContent = msg.translated_text;
+      }
       segmentsEl.appendChild(div);
       transcriptBox.scrollTop = transcriptBox.scrollHeight;
     }
 
     async function startRecording() {
+      clearError();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error("此瀏覽器環境不支援麥克風存取，請改用 Chrome 或 Safari 開啟 http://127.0.0.1:8000");
+      }
+
       const model = modelSelect.value;
       const language = langSelect.value;
+      const translateTo = translateSelect.value;
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      const wsUrl = `${proto}//${location.host}/api/v1/ws/transcribe?model=${encodeURIComponent(model)}&language=${encodeURIComponent(language)}&traditional_chinese=true`;
+      const params = new URLSearchParams({
+        model,
+        language,
+        traditional_chinese: "true",
+      });
+      if (translateTo) params.set("translate_to", translateTo);
+      const wsUrl = `${proto}//${location.host}/api/v1/ws/transcribe?${params.toString()}`;
 
-      setStatus("loading", "載入模型中...");
+      setStatus("loading", "連線並載入模型中...");
       ws = new WebSocket(wsUrl);
       ws.binaryType = "arraybuffer";
+
+      await new Promise((resolve, reject) => {
+        let settled = false;
+        ws.onopen = () => {
+          settled = true;
+          resolve();
+        };
+        ws.onerror = () => {
+          if (!settled) {
+            settled = true;
+            reject(new Error("WebSocket 連線失敗，請確認本機 FastAPI 伺服器是否正常運行"));
+          }
+        };
+        ws.onclose = (ev) => {
+          if (!settled) {
+            settled = true;
+            reject(new Error(`WebSocket 連線已關閉 (code=${ev.code})`));
+          } else if (isRecording) {
+            showError(`WebSocket 連線中斷 (code=${ev.code})`);
+            stopRecording(true);
+          }
+        };
+      });
 
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
@@ -340,15 +421,10 @@
         }
       };
 
-      ws.onerror = () => setStatus("", "WebSocket 連線錯誤");
-      ws.onclose = () => {
-        if (isRecording) stopRecording();
+      ws.onerror = () => {
+        showError("WebSocket 發生連線錯誤");
+        if (isRecording) stopRecording(true);
       };
-
-      await new Promise((resolve, reject) => {
-        ws.onopen = resolve;
-        ws.onerror = reject;
-      });
 
       mediaStream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 }
@@ -381,7 +457,7 @@
       toggleBtn.classList.add("recording");
     }
 
-    function stopRecording() {
+    function stopRecording(keepError = false) {
       isRecording = false;
       toggleBtn.textContent = "開始即時收音";
       toggleBtn.classList.remove("recording");
@@ -391,18 +467,28 @@
       if (processor) { processor.disconnect(); processor = null; }
       if (audioCtx) { audioCtx.close(); audioCtx = null; }
       if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "commit" }));
-        setTimeout(() => { if (ws) ws.close(); ws = null; }, 350);
+      if (ws) {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "commit" }));
+          const closingWs = ws;
+          setTimeout(() => { closingWs.close(); }, 350);
+        } else {
+          ws.close();
+        }
+        ws = null;
       }
-      setStatus("", "待機中");
+      if (!keepError) {
+        setStatus("", "待機中");
+      } else {
+        setStatus("", "連線失敗");
+      }
     }
 
     toggleBtn.addEventListener("click", () => {
       if (isRecording) stopRecording();
       else startRecording().catch((err) => {
-        alert("無法啟動麥克風或連線: " + err.message);
-        stopRecording();
+        showError("無法啟動即時收音：" + (err && err.message ? err.message : String(err)));
+        stopRecording(true);
       });
     });
 
@@ -414,11 +500,13 @@
           model: modelSelect.value,
           language: langSelect.value,
           traditional_chinese: true,
+          translate_to: translateSelect.value || null,
         }));
       }
     }
     modelSelect.addEventListener("change", pushConfig);
     langSelect.addEventListener("change", pushConfig);
+    translateSelect.addEventListener("change", pushConfig);
 
     clearBtn.addEventListener("click", () => {
       segmentsEl.innerHTML = "";

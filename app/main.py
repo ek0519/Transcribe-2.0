@@ -11,6 +11,7 @@ from app.services.download_service import DownloadService
 from app.services.job_service import JobService
 from app.services.model_service import ModelService
 from app.services.transcript_service import TranscriptService
+from app.services.translation_service import TranslationService
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -20,11 +21,15 @@ async def lifespan(app: FastAPI):
     download_service = DownloadService()
     model_service = ModelService()
     transcript_service = TranscriptService()
-    job_service = JobService(download_service, model_service, transcript_service)
+    translation_service = TranslationService()
+    job_service = JobService(
+        download_service, model_service, transcript_service, translation_service
+    )
 
     app.state.download_service = download_service
     app.state.model_service = model_service
     app.state.transcript_service = transcript_service
+    app.state.translation_service = translation_service
     app.state.job_service = job_service
     try:
         yield

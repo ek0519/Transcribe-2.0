@@ -34,6 +34,10 @@ class YouTubeJobRequest(BaseModel):
     vad: bool = Field(True, description="是否啟用 VAD 分段（長音檔建議開啟）")
     max_tokens: int = Field(512, ge=64, le=4096, description="單段最大輸出 token 數")
     traditional_chinese: bool = Field(True, description="中文模式是否自動轉為台灣繁體中文")
+    translate_to: str | None = Field(
+        None,
+        description="是否翻譯至目標語言（例如 zh-TW, en, ja, ko；留空則不翻譯）",
+    )
 
 
 class JobResponse(BaseModel):
@@ -45,12 +49,15 @@ class JobResponse(BaseModel):
     model: str
     language: str
     traditional_chinese: bool = True
+    translate_to: str | None = None
     created_at: datetime
     updated_at: datetime
     load_time_s: float | None = None
     infer_time_s: float | None = None
+    translate_time_s: float | None = None
     generation_tps: float | None = None
     text: str | None = None
+    translated_text: str | None = None
     segments: list[dict[str, Any]] | None = None
     txt_path: str | None = None
     json_path: str | None = None
