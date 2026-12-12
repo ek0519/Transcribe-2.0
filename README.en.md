@@ -183,7 +183,7 @@ Open `http://127.0.0.1:3000/meetings` to transcribe long meetings and generate s
   - `MEETING_LLM_API_KEY`: API key (optional; can be left empty for local proxies).
   - `MEETING_LLM_MODEL`: Default summarization model (selectable per run in `/meetings`).
 - **Editable Prompt & Long-Transcript Map-Reduce**:
-  - The system prompt lives in `app/prompts/meeting_summary.md` and is loaded dynamically on every summarization run (edits take effect without restarting the server).
+  - The system prompt checks `prompts/meeting_summary.md` at the project root first (gitignored for local customization) and falls back to the built-in `app/prompts/meeting_summary.md`; it is loaded dynamically on every summarization run without restarting the server.
   - Transcripts over 30,000 characters automatically use two-stage map-reduce summarization; existing meetings can also be re-summarized without re-running ASR.
 - **REST API & FastMCP Tools**:
   - **REST**: `POST /api/v1/meetings/upload`, `POST /api/v1/meetings/chunks`, `GET /api/v1/meetings/llm-models`, `GET /api/v1/meetings`, `GET /api/v1/meetings/{meeting_id}`, `PATCH /api/v1/meetings/{meeting_id}`, `GET /api/v1/meetings/{meeting_id}/download?format=md|txt`, `POST /api/v1/meetings/{meeting_id}/summarize`, `DELETE /api/v1/meetings/{meeting_id}`.
