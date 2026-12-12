@@ -2,7 +2,7 @@
 
 # Transcribe 2.0 (MLX / Apple Silicon)
 
-基於 **Apple Silicon MLX** 的本地即時語音辨識與雙語字幕系統，包含 **FastAPI 後端服務** 與 **Chrome Extension（即時分頁雙語字幕）**。
+基於 **Apple Silicon MLX** 的本地即時語音辨識與雙語字幕系統，包含 **FastAPI 後端服務**、**TanStack Start SPA 網頁應用（Base UI + Milkdown）** 與 **Chrome Extension（即時分頁雙語字幕）**。
 
 ### 主要使用模型（Apple Silicon MLX 本地推論）
 
@@ -17,7 +17,7 @@
 > [!TIP]
 > **不會用 GitHub？直接複製下面這段給你的 AI 助手（如 Antigravity、Cursor、Claude Code）即可自動安裝：**
 > ```text
-> 請幫我把 https://github.com/ek0519/Transcribe-2.0.git clone 到桌面 (~/Desktop/Transcribe-2.0)，依照 README 完成所有後端與 Chrome 擴充功能的安裝（檢查 Homebrew、安裝 yt-dlp/ffmpeg/uv/pnpm、執行 uv sync、並在 chrome-extension 執行 pnpm install && pnpm build），接著啟動後端 `uv run fastapi run app/main.py`，並一步步引導我在 Chrome 載入 ~/Desktop/Transcribe-2.0/chrome-extension/dist/chrome-mv3。
+> 請幫我把 https://github.com/ek0519/Transcribe-2.0.git clone 到桌面 (~/Desktop/Transcribe-2.0)，依照 README 完成所有後端、前端與 Chrome 擴充功能的安裝（檢查 Homebrew、安裝 yt-dlp/ffmpeg/uv/pnpm、執行 uv sync、並在 frontend 與 chrome-extension 分別執行 pnpm install && pnpm build），接著啟動後端 `.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000` 與前端 `cd frontend && pnpm dev`（開啟 http://127.0.0.1:3000），並一步步引導我在 Chrome 載入 ~/Desktop/Transcribe-2.0/chrome-extension/dist/chrome-mv3。
 > ```
 
 ---
@@ -37,10 +37,17 @@ brew install yt-dlp ffmpeg uv pnpm
 uv sync
 
 # 3. 啟動後端服務（預設於 127.0.0.1:8000）
-uv run fastapi run app/main.py
+.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# 4. 另開終端機啟動前端網頁應用（預設於 127.0.0.1:3000）
+cd frontend
+pnpm install
+pnpm dev
 ```
 
-啟動後可確認健康狀態與 API 文件（`http://127.0.0.1:8000/docs`）：
+啟動後可開啟：
+* **網頁應用（即時麥克風 / 會議摘要 / OBS 控制）**：`http://127.0.0.1:3000`（支援 `zh-TW` / `en` / `ja` 介面語系切換）
+* **Scalar API 文件**：`http://127.0.0.1:8000/docs`
 
 ![Scalar API Reference](docs/images/scalar-docs.png)
 
@@ -52,36 +59,45 @@ flowchart TD
         EXT["Chrome Extension / Web UI\nWebSocket 16kHz PCM"]
         OBS["OBS Studio 推流\nUDP mpegts :9001"]
         API["REST API / FastMCP / CLI\nYouTube 網址・影音檔上傳"]
+        MTG_IN["會議 Web UI /meetings\n音檔上傳・15s WAV 分段錄音（IndexedDB）"]
     end
 
     subgraph Prep["音訊前處理與排程（FastAPI）"]
         WS["WS /api/v1/ws/transcribe\nSilero VAD / RMS 即時切段"]
         OBS_FF["OBS Stream Receiver\nffmpeg 解碼 16kHz PCM"]
         JOB["JobService 背景佇列\nyt-dlp 下載 / ffmpeg 轉 16kHz WAV"]
+        MTG_SVC["MeetingService\nUUID 磁碟持久化・ffmpeg 合併・重啟恢復"]
     end
 
     subgraph MLX["Apple Silicon MLX 推論核心（GPU 互斥鎖）"]
         ASR["ModelService\nCohere Transcribe 2.0（Nano / 2B）"]
-        TR["TranslationService（選用）\nPLaMo 3 Translate 0.8B 4-bit"]
+        TR["TranslationService（選用）\nPLaMo 3 Translate 0.8B / 2B / 8B"]
     end
 
-    subgraph Out["後處理與輸出（TranscriptService）"]
-        CC["OpenCC s2tw 繁體轉換\n標點斷句與時間軸對齊"]
+    subgraph Out["後處理、AI 摘要與輸出"]
+        CC["TranscriptService\nOpenCC s2tw 繁體轉換・斷句與時間軸"]
+        SUM["MeetingSummaryService\nopenai-agents + prompt 檔・Map-Reduce"]
         LIVE["即時字幕推送\nChrome 懸浮 / 側邊欄 / OBS /obs"]
         FILES["檔案輸出 outputs/\n.txt・.json・.srt"]
+        MTG_OUT["會議工作區 outputs/meetings/\nmeta.json・transcript.txt・summary.md\nMilkdown 編輯 + 5s 自動儲存（PATCH）"]
     end
 
     EXT --> WS
     OBS --> OBS_FF --> WS
     API --> JOB
+    MTG_IN --> MTG_SVC
 
     WS --> ASR
     JOB --> ASR
+    MTG_SVC --> ASR
     ASR --> CC
     CC -->|開啟翻譯| TR
     TR --> LIVE
     CC -->|純 ASR 即時字幕| LIVE
     CC -->|批次／SRT 任務| FILES
+    CC -->|會議逐字稿| SUM
+    SUM --> MTG_OUT
+    MTG_OUT -->|免重跑 ASR 重新整理| SUM
 ```
 
 ---
@@ -127,12 +143,12 @@ pnpm build
 若需由區網或本機 OBS 連線，請以 `0.0.0.0` 啟動後端（`.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000`）：
 
 1. **加入透明字幕圖層（瀏覽器來源）**：
-   - URL 填入 `http://127.0.0.1:8000/obs`（支援 `?size=34&color=ffffff&bg=0.55&lines=2&align=bottom`，跨機改填 Mac 區網 IP）。
+   - URL 填入 `http://127.0.0.1:3000/obs`（支援 `?size=34&color=ffffff&bg=0.55&lines=2&align=bottom`，跨機改填 Mac 區網 IP）。
    - 尺寸設為 `1920 × 260`，放在畫面底部並確保圖層在攝影機／螢幕來源**上方**。
 2. **設定 OBS 音訊推流（設定 → 輸出 → 進階 → 錄製）**：
    - 類型選 **自訂輸出（FFmpeg）** → **輸出至 URL**：`udp://127.0.0.1:9001`，容器格式：`mpegts`，音訊編碼器：`mp2`（或 `aac`）。
 3. **加入控制面板（選用 Dock）**：
-   - 在 OBS「停靠視窗 → 自訂瀏覽器停靠視窗」加入 `http://127.0.0.1:8000/subtitles`（純 ASR 預設使用 `2b`，開啟翻譯 Switch 自動切為 `nano`）。
+   - 在 OBS「停靠視窗 → 自訂瀏覽器停靠視窗」加入 `http://127.0.0.1:3000/subtitles`（純 ASR 預設使用 `2b`，開啟翻譯 Switch 自動切為 `nano`）。
 4. **開始使用**：在 `/subtitles` 點擊 **「接收 OBS 串流」**，再到 OBS 按 **「開始錄製」**（直播時同步按 **「開始串流」**）即可。
 
 ---
@@ -155,7 +171,27 @@ curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=srt"
 
 ---
 
-## 5. Agent Skills（`.agents/skills/`）
+## 5. 會議錄音與 AI 摘要（`/meetings`）
+
+開啟 `http://127.0.0.1:3000/meetings` 可將長會議語音轉錄並透過 `openai-agents` 產出結構化五段式 Markdown 會議紀錄，支援 **Milkdown WYSIWYG 編輯器**直接編修摘要、修改標題與逐字稿，並於 **5 秒閒置後自動儲存**（亦支援 `.md` / `.txt` 下載與歷史紀錄管理）：
+
+- **雙模式音訊輸入**：
+  1. **上傳音檔**：支援 iPhone `.m4a`、Android 音檔、`.mp3`、`.wav`、`.mp4`、`.ogg`、`.webm` 等檔案（`POST /api/v1/meetings/upload`）。
+  2. **瀏覽器麥克風分段錄音**：透過 `AudioWorklet` 每 15 秒封裝獨立 16kHz 單聲道 WAV 分段，先持久化於瀏覽器 `IndexedDB` 再上傳（`POST /api/v1/meetings/chunks`），支援最多 10 次指數退避自動重試、手動立即重試與頁面重載後自動偵測續傳。
+- **LLM 環境變數設定**（支援 `.env`）：
+  - `MEETING_LLM_BASE_URL`：OpenAI 相容 API Base URL（預設 `https://api.openai.com/v1`）。
+  - `MEETING_LLM_API_KEY`：API Key（選填；本地代理伺服器可留空）。
+  - `MEETING_LLM_MODEL`：預設摘要模型（可於 `/meetings` 下拉選單即時切換）。
+- **可編輯提示詞與超長逐字稿支援**：
+  - 系統提示詞位於 `app/prompts/meeting_summary.md`，每次執行摘要時動態讀取，修改後無需重啟伺服器即可生效。
+  - 逐字稿超過 30,000 字元時自動啟用兩階段 Map-Reduce 分段彙整；亦支援免重跑 ASR 直接重新生成摘要。
+- **REST API 與 FastMCP 工具**：
+  - **REST**：`POST /api/v1/meetings/upload`、`POST /api/v1/meetings/chunks`、`GET /api/v1/meetings/llm-models`、`GET /api/v1/meetings`、`GET /api/v1/meetings/{meeting_id}`、`PATCH /api/v1/meetings/{meeting_id}`、`GET /api/v1/meetings/{meeting_id}/download?format=md|txt`、`POST /api/v1/meetings/{meeting_id}/summarize`、`DELETE /api/v1/meetings/{meeting_id}`。
+  - **FastMCP**：`summarize_meeting_file`、`list_meetings`、`get_meeting`、`update_meeting`、`resummarize_meeting`。
+
+---
+
+## 6. Agent Skills（`.agents/skills/`）
 
 本專案內建兩份 AI Agent 專用的 Skills，可直接以斜線指令呼叫或由 AI 助手自動觸發：
 
@@ -171,7 +207,8 @@ curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=srt"
 ```text
 transcribe-2.0/
 ├── .agents/skills/          # AI Agent Skills (youtube-transcribe / media-srt)
-├── app/                     # FastAPI 後端服務 (routers / services / mcp / static)
+├── app/                     # FastAPI 後端服務 (routers / services / mcp)
+├── frontend/                # TanStack Start SPA 網頁應用 (Base UI + Milkdown + zh-TW/en/ja)
 ├── chrome-extension/        # Chrome MV3 擴充功能 (Side Panel + 即時字幕)
 │   └── dist/chrome-mv3/     # 建置產物（供 Chrome 載入未封裝項目）
 ├── tests/                   # 後端 pytest 自動化測試

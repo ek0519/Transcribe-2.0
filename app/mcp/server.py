@@ -10,10 +10,17 @@ from app.config import (
     DEFAULT_LANGUAGE,
     DEFAULT_MODEL,
     DEFAULT_TRANSLATE_MODEL_ALIAS,
+    MEETING_LLM_API_KEY,
+    MEETING_LLM_BASE_URL,
+    MEETING_LLM_MODEL,
+    MEETING_PROMPT_PATH,
     MODEL_ALIASES,
     TRANSLATE_MODEL_ALIASES,
 )
+from app.schemas import MeetingStatus
 from app.services.download_service import DownloadService
+from app.services.meeting_service import MeetingService
+from app.services.meeting_summary_service import MeetingSummaryService
 from app.services.model_service import ModelService
 from app.services.transcript_service import TranscriptService
 from app.services.translation_service import TranslationService
@@ -34,19 +41,22 @@ def bind_services(
     model_service: ModelService,
     transcript_service: TranscriptService,
     translation_service: TranslationService,
+    meeting_service: MeetingService | None = None,
 ) -> None:
     """Bind shared service singletons (used when mounted inside FastAPI)."""
     _services["download"] = download_service
     _services["model"] = model_service
     _services["transcript"] = transcript_service
     _services["translation"] = translation_service
+    if meeting_service is not None:
+        _services["meeting"] = meeting_service
 
 
 def _get_services() -> tuple[
     DownloadService, ModelService, TranscriptService, TranslationService
 ]:
     """Return bound services or lazily initialize singletons for standalone MCP mode."""
-    if not _services:
+    if "download" not in _services:
         bind_services(
             DownloadService(),
             ModelService(),
@@ -59,6 +69,25 @@ def _get_services() -> tuple[
         _services["transcript"],
         _services["translation"],
     )
+
+
+def _get_meeting_service() -> MeetingService:
+    """Return bound MeetingService or lazily initialize one for standalone MCP mode."""
+    if "meeting" not in _services:
+        download_svc, model_svc, transcript_svc, _ = _get_services()
+        summary_svc = MeetingSummaryService(
+            base_url=MEETING_LLM_BASE_URL,
+            api_key=MEETING_LLM_API_KEY,
+            default_model=MEETING_LLM_MODEL,
+            prompt_path=MEETING_PROMPT_PATH,
+        )
+        _services["meeting"] = MeetingService(
+            download_service=download_svc,
+            model_service=model_svc,
+            transcript_service=transcript_svc,
+            summary_service=summary_svc,
+        )
+    return _services["meeting"]
 
 
 @mcp.tool()
@@ -303,6 +332,99 @@ async def translate_text(
     return await asyncio.to_thread(
         translation_svc.translate, text, target_lang, source_lang, model
     )
+
+
+@mcp.tool()
+async def summarize_meeting_file(
+    file_path: str,
+    title: str | None = None,
+    meeting_time: str | None = None,
+    model: str = DEFAULT_MODEL,
+    language: str = DEFAULT_LANGUAGE,
+    traditional_chinese: bool = True,
+    llm_model: str | None = None,
+    custom_instructions: str | None = None,
+) -> dict[str, Any]:
+    """Transcribe a local audio/video file and generate structured 5-section meeting notes."""
+    src_path = Path(file_path).expanduser().resolve()
+    if not src_path.exists():
+        raise FileNotFoundError(f"找不到檔案: {src_path}")
+
+    meeting_svc = _get_meeting_service()
+    meeting = await asyncio.to_thread(
+        meeting_svc.submit_upload,
+        source_path=src_path,
+        filename=src_path.name,
+        title=title,
+        meeting_time=meeting_time,
+        model=model,
+        language=language,
+        traditional_chinese=traditional_chinese,
+        llm_model=llm_model,
+        custom_instructions=custom_instructions,
+        source_type="file",
+    )
+    completed = await asyncio.to_thread(meeting_svc.wait_for_meeting, meeting.meeting_id)
+    if completed.status == MeetingStatus.failed:
+        raise RuntimeError(completed.error or "Meeting summarization failed")
+    return completed.model_dump(mode="json")
+
+
+@mcp.tool()
+async def list_meetings() -> list[dict[str, Any]]:
+    """List all persisted meetings ordered newest first."""
+    meeting_svc = _get_meeting_service()
+    meetings = await asyncio.to_thread(meeting_svc.list_meetings)
+    return [m.model_dump(mode="json") for m in meetings]
+
+
+@mcp.tool()
+async def get_meeting(meeting_id: str) -> dict[str, Any]:
+    """Get a meeting's status, metadata, raw transcript, and Markdown summary."""
+    meeting_svc = _get_meeting_service()
+    meeting = await asyncio.to_thread(meeting_svc.get_meeting, meeting_id)
+    if meeting is None:
+        raise FileNotFoundError(f"找不到會議: {meeting_id}")
+    return meeting.model_dump(mode="json")
+
+
+@mcp.tool()
+async def resummarize_meeting(
+    meeting_id: str,
+    llm_model: str | None = None,
+    custom_instructions: str | None = None,
+) -> dict[str, Any]:
+    """Re-run LLM summarization for a meeting from its saved transcript without re-running ASR."""
+    meeting_svc = _get_meeting_service()
+    await asyncio.to_thread(
+        meeting_svc.resummarize,
+        meeting_id,
+        llm_model=llm_model,
+        custom_instructions=custom_instructions,
+    )
+    completed = await asyncio.to_thread(meeting_svc.wait_for_meeting, meeting_id)
+    if completed.status == MeetingStatus.failed:
+        raise RuntimeError(completed.error or "Meeting re-summarization failed")
+    return completed.model_dump(mode="json")
+
+
+@mcp.tool()
+async def update_meeting(
+    meeting_id: str,
+    title: str | None = None,
+    summary: str | None = None,
+    transcript: str | None = None,
+) -> dict[str, Any]:
+    """Update a meeting's title, Markdown summary, or raw transcript and persist to disk."""
+    meeting_svc = _get_meeting_service()
+    updated = await asyncio.to_thread(
+        meeting_svc.update_meeting,
+        meeting_id,
+        title=title,
+        summary=summary,
+        transcript=transcript,
+    )
+    return updated.model_dump(mode="json")
 
 
 if __name__ == "__main__":

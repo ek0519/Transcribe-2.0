@@ -12,6 +12,7 @@ dependencies = [
     "mlx-lm>=0.20.0",
     "numba>=0.60.0",
     "numpy>=1.26.0",
+    "openai-agents>=0.27.0",
     "opencc-python-reimplemented>=0.1.7",
     "python-multipart>=0.0.9",
     "scalar-fastapi>=1.0.0",
@@ -31,3 +32,8 @@ packages = ["app"]
 
 [tool.uv.sources]
 mlx-audio = { git = "https://github.com/Blaizzy/mlx-audio.git" }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

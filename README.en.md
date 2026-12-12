@@ -2,7 +2,7 @@
 
 # Transcribe 2.0 (MLX / Apple Silicon)
 
-Local real-time speech-to-text and bilingual subtitle system for **Apple Silicon (MLX)**, featuring a **FastAPI backend** and a **Chrome Extension (Side Panel + live tab subtitles)**.
+Local real-time speech-to-text and bilingual subtitle system for **Apple Silicon (MLX)**, featuring a **FastAPI backend**, a **TanStack Start SPA web app (Base UI + Milkdown)**, and a **Chrome Extension (Side Panel + live tab subtitles)**.
 
 ### Core Models (Local Apple Silicon MLX Inference)
 
@@ -17,7 +17,7 @@ Local real-time speech-to-text and bilingual subtitle system for **Apple Silicon
 > [!TIP]
 > **New to GitHub? Copy & paste this prompt to your AI coding assistant (e.g. Antigravity, Cursor, Claude Code):**
 > ```text
-> Please clone https://github.com/ek0519/Transcribe-2.0.git into ~/Desktop/Transcribe-2.0, install all backend and Chrome extension dependencies (Homebrew, yt-dlp, ffmpeg, uv, pnpm, uv sync, and pnpm install && pnpm build inside chrome-extension), start the backend server with `uv run fastapi run app/main.py`, and guide me step-by-step to load ~/Desktop/Transcribe-2.0/chrome-extension/dist/chrome-mv3 into Chrome.
+> Please clone https://github.com/ek0519/Transcribe-2.0.git into ~/Desktop/Transcribe-2.0, install all backend, frontend, and Chrome extension dependencies (Homebrew, yt-dlp, ffmpeg, uv, pnpm, uv sync, and pnpm install && pnpm build inside both frontend and chrome-extension), start the backend with `.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000` and the frontend with `cd frontend && pnpm dev` (http://127.0.0.1:3000), and guide me step-by-step to load ~/Desktop/Transcribe-2.0/chrome-extension/dist/chrome-mv3 into Chrome.
 > ```
 
 ---
@@ -37,10 +37,17 @@ brew install yt-dlp ffmpeg uv pnpm
 uv sync
 
 # 3. Start the backend server (default: http://127.0.0.1:8000)
-uv run fastapi run app/main.py
+.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# 4. In another terminal, start the frontend SPA (default: http://127.0.0.1:3000)
+cd frontend
+pnpm install
+pnpm dev
 ```
 
-Once running, open the API reference at `http://127.0.0.1:8000/docs`:
+Once running:
+* **Web App (Live Mic / Meetings / OBS Control)**: `http://127.0.0.1:3000` (with `zh-TW` / `en` / `ja` UI language switcher)
+* **Scalar API Reference**: `http://127.0.0.1:8000/docs`
 
 ![Scalar API Reference](docs/images/scalar-docs.png)
 
@@ -52,36 +59,45 @@ flowchart TD
         EXT["Chrome Extension / Web UI\nWebSocket 16kHz PCM"]
         OBS["OBS Studio Stream\nUDP mpegts :9001"]
         API["REST API / FastMCP / CLI\nYouTube URL & Media Uploads"]
+        MTG_IN["Meetings Web UI /meetings\nAudio Upload · 15s WAV Chunks (IndexedDB)"]
     end
 
     subgraph Prep["Audio Prep & Scheduling (FastAPI)"]
         WS["WS /api/v1/ws/transcribe\nSilero VAD / RMS Segmentation"]
         OBS_FF["OBS Stream Receiver\nffmpeg Decode to 16kHz PCM"]
         JOB["JobService Queue\nyt-dlp / ffmpeg to 16kHz WAV"]
+        MTG_SVC["MeetingService\nUUID Disk Persistence · ffmpeg Merge · Restart Recovery"]
     end
 
     subgraph MLX["Apple Silicon MLX Engine (Single GPU Lock)"]
         ASR["ModelService\nCohere Transcribe 2.0 (Nano / 2B)"]
-        TR["TranslationService (Optional)\nPLaMo 3 Translate 0.8B 4-bit"]
+        TR["TranslationService (Optional)\nPLaMo 3 Translate 0.8B / 2B / 8B"]
     end
 
-    subgraph Out["Post-Processing & Outputs (TranscriptService)"]
-        CC["OpenCC s2tw Conversion\nPunctuation Split & Timestamps"]
+    subgraph Out["Post-Processing, AI Summary & Outputs"]
+        CC["TranscriptService\nOpenCC s2tw · Punctuation & Timestamps"]
+        SUM["MeetingSummaryService\nopenai-agents + Prompt File · Map-Reduce"]
         LIVE["Live Subtitle Push\nChrome Overlay / Side Panel / OBS /obs"]
         FILES["Saved Files in outputs/\n.txt · .json · .srt"]
+        MTG_OUT["Meeting Workspace outputs/meetings/\nmeta.json · transcript.txt · summary.md\nMilkdown Edit + 5s Auto-Save (PATCH)"]
     end
 
     EXT --> WS
     OBS --> OBS_FF --> WS
     API --> JOB
+    MTG_IN --> MTG_SVC
 
     WS --> ASR
     JOB --> ASR
+    MTG_SVC --> ASR
     ASR --> CC
     CC -->|Translation Enabled| TR
     TR --> LIVE
     CC -->|ASR-Only Live| LIVE
     CC -->|Batch / SRT Jobs| FILES
+    CC -->|Meeting Transcript| SUM
+    SUM --> MTG_OUT
+    MTG_OUT -->|Re-summarize without ASR| SUM
 ```
 
 ---
@@ -127,12 +143,12 @@ pnpm build
 Run the backend on `0.0.0.0:8000` (`.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000`) for local or LAN OBS access:
 
 1. **Add Transparent Subtitle Overlay (`Browser` Source)**:
-   - URL: `http://127.0.0.1:8000/obs` (optional query params: `?size=34&color=ffffff&bg=0.55&lines=2&align=bottom`, or use your Mac LAN IP).
+   - URL: `http://127.0.0.1:3000/obs` (optional query params: `?size=34&color=ffffff&bg=0.55&lines=2&align=bottom`, or use your Mac LAN IP).
    - Size: `1920 × 260`, placed at the bottom of your scene **above** your camera/screen sources.
 2. **Stream OBS Audio to Backend (`Settings → Output → Advanced → Recording`)**:
    - Type: **Custom Output (FFmpeg)** → **Output to URL**: `udp://127.0.0.1:9001`, Container: `mpegts`, Audio Encoder: `mp2` (or `aac`).
 3. **Control Panel (Optional Dock)**:
-   - Add a **Custom Browser Dock** pointing to `http://127.0.0.1:8000/subtitles` (ASR-only uses `2b`; toggling Translation ON switches to `nano`).
+   - Add a **Custom Browser Dock** pointing to `http://127.0.0.1:3000/subtitles` (ASR-only uses `2b`; toggling Translation ON switches to `nano`).
 4. **Go Live**: Click **接收 OBS 串流** on `/subtitles`, then click **Start Recording** (and **Start Streaming** if live) in OBS.
 
 ---
@@ -155,7 +171,27 @@ curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=srt"
 
 ---
 
-## 5. Agent Skills (`.agents/skills/`)
+## 5. Meeting Recording & AI Summarization (`/meetings`)
+
+Open `http://127.0.0.1:3000/meetings` to transcribe long meetings and generate structured 5-section Markdown meeting minutes powered by `openai-agents`, featuring a **Milkdown WYSIWYG editor** for post-generation summary editing, editable title & transcript, and **5-second idle auto-save** (with `.md` / `.txt` downloads and persistent meeting history):
+
+- **Dual Ingestion Modes**:
+  1. **Upload Audio**: Accepts iPhone `.m4a`, Android recordings, `.mp3`, `.wav`, `.mp4`, `.ogg`, `.webm`, etc. (`POST /api/v1/meetings/upload`).
+  2. **Resilient Browser Microphone Recording**: Captures audio via `AudioWorklet` into standalone 15-second 16kHz mono WAV chunks, persists each chunk in browser `IndexedDB` before uploading (`POST /api/v1/meetings/chunks`), automatically retries up to 10 times with exponential backoff, and supports manual retry plus post-refresh resume recovery.
+- **LLM Configuration** (via `.env` or environment variables):
+  - `MEETING_LLM_BASE_URL`: OpenAI-compatible API base URL (default: `https://api.openai.com/v1`).
+  - `MEETING_LLM_API_KEY`: API key (optional; can be left empty for local proxies).
+  - `MEETING_LLM_MODEL`: Default summarization model (selectable per run in `/meetings`).
+- **Editable Prompt & Long-Transcript Map-Reduce**:
+  - The system prompt lives in `app/prompts/meeting_summary.md` and is loaded dynamically on every summarization run (edits take effect without restarting the server).
+  - Transcripts over 30,000 characters automatically use two-stage map-reduce summarization; existing meetings can also be re-summarized without re-running ASR.
+- **REST API & FastMCP Tools**:
+  - **REST**: `POST /api/v1/meetings/upload`, `POST /api/v1/meetings/chunks`, `GET /api/v1/meetings/llm-models`, `GET /api/v1/meetings`, `GET /api/v1/meetings/{meeting_id}`, `PATCH /api/v1/meetings/{meeting_id}`, `GET /api/v1/meetings/{meeting_id}/download?format=md|txt`, `POST /api/v1/meetings/{meeting_id}/summarize`, `DELETE /api/v1/meetings/{meeting_id}`.
+  - **FastMCP**: `summarize_meeting_file`, `list_meetings`, `get_meeting`, `update_meeting`, `resummarize_meeting`.
+
+---
+
+## 6. Agent Skills (`.agents/skills/`)
 
 This repository ships two reusable Agent Skills that can be invoked via slash commands or triggered automatically by AI coding assistants:
 
@@ -171,7 +207,8 @@ This repository ships two reusable Agent Skills that can be invoked via slash co
 ```text
 transcribe-2.0/
 ├── .agents/skills/          # AI Agent Skills (youtube-transcribe / media-srt)
-├── app/                     # FastAPI backend (routers / services / mcp / static)
+├── app/                     # FastAPI backend (routers / services / mcp)
+├── frontend/                # TanStack Start SPA web app (Base UI + Milkdown + zh-TW/en/ja)
 ├── chrome-extension/        # Chrome MV3 extension (WXT + Preact + Side Panel)
 │   └── dist/chrome-mv3/     # Unpacked extension build output
 ├── tests/                   # Backend pytest test suite

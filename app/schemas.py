@@ -84,3 +84,62 @@ class HealthResponse(BaseModel):
     available_aliases: dict[str, str]
     active_translate_model: str | None = None
     available_translate_aliases: dict[str, str] = Field(default_factory=dict)
+
+
+class MeetingStatus(str, Enum):
+    recording = "recording"
+    merging = "merging"
+    transcribing = "transcribing"
+    summarizing = "summarizing"
+    completed = "completed"
+    failed = "failed"
+
+
+class MeetingResponse(BaseModel):
+    meeting_id: str
+    status: MeetingStatus
+    source_type: str
+    source: str | None = None
+    title: str | None = None
+    meeting_time: str
+    model: str
+    language: str
+    traditional_chinese: bool = True
+    llm_model: str | None = None
+    custom_instructions: str | None = None
+    created_at: datetime
+    updated_at: datetime
+    chunks_received: int = 0
+    received_chunks: list[int] = Field(default_factory=list)
+    load_time_s: float | None = None
+    infer_time_s: float | None = None
+    summarize_time_s: float | None = None
+    generation_tps: float | None = None
+    transcript: str | None = None
+    summary: str | None = None
+    audio_path: str | None = None
+    transcript_path: str | None = None
+    summary_path: str | None = None
+    error: str | None = None
+
+
+class MeetingSummarizeRequest(BaseModel):
+    llm_model: str | None = Field(
+        None,
+        description="Optional LLM model ID override",
+    )
+    custom_instructions: str | None = Field(
+        None,
+        description="Optional custom instructions for summarization",
+    )
+
+
+class MeetingUpdateRequest(BaseModel):
+    title: str | None = Field(None, description="Updated meeting title")
+    summary: str | None = Field(None, description="Updated Markdown summary")
+    transcript: str | None = Field(None, description="Updated raw transcript text")
+
+
+class LLMModelsResponse(BaseModel):
+    default_model: str
+    models: list[str]
