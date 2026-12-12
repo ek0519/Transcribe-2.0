@@ -6,6 +6,8 @@ export type STTModelAlias = 'nano' | '2b' | 'nano-8bit' | '2b-8bit';
 
 export type SubtitleDisplayMode = 'bilingual' | 'translated-only';
 
+export type SubtitleLayoutMode = 'stacked' | 'split';
+
 export type FontSizePreset = 14 | 16 | 20 | 24;
 
 export interface ExtensionSettings {
@@ -16,7 +18,11 @@ export interface ExtensionSettings {
   targetLanguage: string; // 'off' or ISO code like 'zh-TW', 'en', 'ja'
   traditionalChinese: boolean;
   displayMode: SubtitleDisplayMode;
+  subtitleLayout: SubtitleLayoutMode;
   fontSize: number;
+  subtitleBgColor: string;
+  sourceTextColor: string;
+  translatedTextColor: string;
   overlayVisible: boolean;
   overlayWidth: number | null;
   overlayHeight: number | null;
@@ -35,7 +41,11 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   targetLanguage: INITIAL_LOCALE,
   traditionalChinese: true,
   displayMode: 'bilingual',
+  subtitleLayout: 'stacked',
   fontSize: 16,
+  subtitleBgColor: '#0f1117',
+  sourceTextColor: '#d4a72c',
+  translatedTextColor: '#e2e8f0',
   overlayVisible: true,
   overlayWidth: null,
   overlayHeight: null,

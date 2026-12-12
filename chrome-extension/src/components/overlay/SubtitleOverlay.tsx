@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { getMessages } from '../../lib/i18n/messages';
 import {
+  copyToClipboard,
+  formatBilingualAll,
+  formatSegmentText,
+  formatSourceAll,
+  formatTranslatedAll,
+} from '../../lib/subtitles/copy';
+import {
   clampOverlayDimensions,
   clampOverlayPosition,
   computeResizedBounds,
@@ -13,6 +20,11 @@ import {
 } from '../../lib/subtitles/scroll';
 import type { SubtitleState } from '../../lib/subtitles/store';
 import type { CaptureSessionState, ExtensionSettings, SubtitleItem } from '../../types/protocol';
+import {
+  CopyIcon,
+  SplitLayoutIcon,
+  StackedLayoutIcon,
+} from '../subtitles/SubtitleIcons';
 
 interface SubtitleOverlayProps {
   session: CaptureSessionState;
@@ -34,43 +46,91 @@ const RESIZE_EDGES: ReadonlyArray<{ edge: ResizeEdge; label: string }> = [
   { edge: 'sw', label: 'Resize bottom-left corner' },
 ];
 
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return `rgba(15, 17, 23, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  if ([r, g, b].some(Number.isNaN)) return `rgba(15, 17, 23, ${alpha})`;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 function SubtitleRow({
   item,
   displayMode,
+  subtitleLayout,
   fontSize,
+  sourceTextColor,
+  translatedTextColor,
+  copyLabel,
+  copiedLabel,
+  isCopied,
+  onCopy,
   isHero,
 }: {
   item: SubtitleItem;
   displayMode: ExtensionSettings['displayMode'];
+  subtitleLayout: ExtensionSettings['subtitleLayout'];
   fontSize: number;
+  sourceTextColor: string;
+  translatedTextColor: string;
+  copyLabel: string;
+  copiedLabel: string;
+  isCopied: boolean;
+  onCopy: () => void;
   isHero: boolean;
 }) {
   const showSource =
     displayMode === 'bilingual' || !item.translatedText;
   const showTranslation = Boolean(item.translatedText);
+  const isSplit = subtitleLayout === 'split' && showSource && showTranslation;
 
-  const enSize = isHero ? fontSize : Math.max(14, fontSize - 2);
+  const enSize = isHero ? fontSize + 2 : Math.max(14, fontSize);
   const zhSize = isHero
-    ? Math.max(14, fontSize - 2)
-    : Math.max(13, fontSize - 3);
+    ? Math.max(16, fontSize)
+    : Math.max(14, fontSize - 2);
 
   return (
     <div
       class={`mt-line ${item.isFinal ? 'mt-final' : 'mt-partial'} ${
         isHero ? 'mt-hero' : 'mt-history'
-      }`}
+      } ${isSplit ? 'mt-split' : ''}`}
+      style={
+        isHero
+          ? {
+              background: hexToRgba(sourceTextColor, 0.08),
+              borderColor: hexToRgba(sourceTextColor, 0.24),
+            }
+          : undefined
+      }
     >
       {showSource && (
-        <div class="mt-source" style={{ fontSize: `${enSize}px` }}>
+        <div
+          class="mt-source"
+          style={{ fontSize: `${enSize}px`, color: sourceTextColor }}
+        >
           {item.sourceText}
           {!item.isFinal && <span class="mt-caret" aria-hidden="true" />}
         </div>
       )}
       {showTranslation && (
-        <div class="mt-translated" style={{ fontSize: `${zhSize}px` }}>
+        <div
+          class="mt-translated"
+          style={{ fontSize: `${zhSize}px`, color: translatedTextColor }}
+        >
           {item.translatedText}
         </div>
       )}
+      <button
+        type="button"
+        class={`mt-row-copy ${isCopied ? 'copied' : ''}`}
+        title={copyLabel}
+        onClick={onCopy}
+      >
+        <CopyIcon />
+        {isCopied && <span>{copiedLabel}</span>}
+      </button>
     </div>
   );
 }
@@ -85,11 +145,28 @@ export function SubtitleOverlay({
 }: SubtitleOverlayProps) {
   const isCapturing = session.status === 'capturing' || session.status === 'starting';
   const hasContent = subtitles.finals.length > 0 || subtitles.partial !== null;
+  const allItems = subtitles.partial
+    ? [...subtitles.finals, subtitles.partial]
+    : subtitles.finals;
   const t = getMessages(settings.uiLocale);
 
   const boxRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [autoScroll, setAutoScroll] = useState(true);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  const handleCopy = async (text: string, key: string) => {
+    const ok = await copyToClipboard(text);
+    if (!ok) return;
+    setCopiedId(key);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedId(null);
+    }, 1400);
+  };
   const [coords, setCoords] = useState<{ left: number; top: number } | null>(null);
   const [liveSize, setLiveSize] = useState<{ width: number; height: number } | null>(null);
   const [viewport, setViewport] = useState(() => ({
@@ -301,7 +378,9 @@ export function SubtitleOverlay({
     onClear();
   };
 
-  const styleObj: Record<string, string> = {};
+  const styleObj: Record<string, string> = {
+    background: hexToRgba(settings.subtitleBgColor, 0.86),
+  };
   if (coords) {
     styleObj.left = `${coords.left}px`;
     styleObj.top = `${coords.top}px`;
@@ -348,6 +427,35 @@ export function SubtitleOverlay({
         </div>
 
         <div class="mt-controls">
+          <div class="mt-icon-seg" role="group">
+            <button
+              type="button"
+              class={`mt-icon-btn ${settings.subtitleLayout === 'stacked' ? 'active' : ''}`}
+              title={t.layoutStackedTitle}
+              onClick={() => onUpdateSettings({ subtitleLayout: 'stacked' })}
+            >
+              <StackedLayoutIcon />
+            </button>
+            <button
+              type="button"
+              class={`mt-icon-btn ${settings.subtitleLayout === 'split' ? 'active' : ''}`}
+              title={t.layoutSplitTitle}
+              onClick={() => onUpdateSettings({ subtitleLayout: 'split' })}
+            >
+              <SplitLayoutIcon />
+            </button>
+          </div>
+          {hasContent && (
+            <button
+              type="button"
+              class={`mt-ctrl-btn mt-copy-btn ${copiedId === 'all' ? 'copied' : ''}`}
+              title={t.copyAllBilingual}
+              onClick={() => void handleCopy(formatBilingualAll(allItems), 'all')}
+            >
+              <CopyIcon />
+              <span>{copiedId === 'all' ? t.copiedLabel : t.copyAllBilingual}</span>
+            </button>
+          )}
           <button
             type="button"
             class="mt-ctrl-btn"
@@ -411,6 +519,41 @@ export function SubtitleOverlay({
       </div>
 
       <div class="mt-body-wrap">
+        {settings.subtitleLayout === 'split' &&
+          settings.displayMode === 'bilingual' && (
+            <div class="mt-col-headers">
+              <div class="mt-col-head-cell">
+                <span>{t.sourceColLabel}</span>
+                {hasContent && (
+                  <button
+                    type="button"
+                    class={`mt-ctrl-btn mt-copy-btn ${copiedId === 'all-en' ? 'copied' : ''}`}
+                    onClick={() => void handleCopy(formatSourceAll(allItems), 'all-en')}
+                  >
+                    <CopyIcon />
+                    <span>{copiedId === 'all-en' ? t.copiedLabel : t.copyAllSource}</span>
+                  </button>
+                )}
+              </div>
+              <div class="mt-col-head-cell">
+                <span>{t.translatedColLabel}</span>
+                {hasContent && (
+                  <button
+                    type="button"
+                    class={`mt-ctrl-btn mt-copy-btn ${copiedId === 'all-zh' ? 'copied' : ''}`}
+                    onClick={() =>
+                      void handleCopy(formatTranslatedAll(allItems), 'all-zh')
+                    }
+                  >
+                    <CopyIcon />
+                    <span>
+                      {copiedId === 'all-zh' ? t.copiedLabel : t.copyAllTranslated}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         <div ref={bodyRef} class="mt-body" onScroll={handleBodyScroll}>
           {session.error && <div class="mt-error">{session.error}</div>}
           {!hasContent && isCapturing && !session.error && (
@@ -421,7 +564,14 @@ export function SubtitleOverlay({
               key={item.id}
               item={item}
               displayMode={settings.displayMode}
+              subtitleLayout={settings.subtitleLayout}
               fontSize={settings.fontSize}
+              sourceTextColor={settings.sourceTextColor}
+              translatedTextColor={settings.translatedTextColor}
+              copyLabel={t.copySegmentTitle}
+              copiedLabel={t.copiedLabel}
+              isCopied={copiedId === item.id}
+              onCopy={() => void handleCopy(formatSegmentText(item), item.id)}
               isHero={!subtitles.partial && idx === subtitles.finals.length - 1}
             />
           ))}
@@ -430,7 +580,20 @@ export function SubtitleOverlay({
               key={subtitles.partial.id}
               item={subtitles.partial}
               displayMode={settings.displayMode}
+              subtitleLayout={settings.subtitleLayout}
               fontSize={settings.fontSize}
+              sourceTextColor={settings.sourceTextColor}
+              translatedTextColor={settings.translatedTextColor}
+              copyLabel={t.copySegmentTitle}
+              copiedLabel={t.copiedLabel}
+              isCopied={copiedId === subtitles.partial.id}
+              onCopy={() =>
+                subtitles.partial &&
+                void handleCopy(
+                  formatSegmentText(subtitles.partial),
+                  subtitles.partial.id,
+                )
+              }
               isHero={true}
             />
           )}

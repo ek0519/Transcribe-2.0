@@ -38,6 +38,13 @@ export function sanitizeLocale(value: unknown): UILocale {
   return detectDefaultLocale();
 }
 
+export function sanitizeHexColor(value: unknown, fallback: string): string {
+  if (typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value.trim())) {
+    return value.trim().toLowerCase();
+  }
+  return fallback;
+}
+
 export function normalizeSettings(
   raw: Partial<ExtensionSettings> | undefined | null,
 ): ExtensionSettings {
@@ -50,6 +57,20 @@ export function normalizeSettings(
   };
   merged.serverPort = sanitizePort(merged.serverPort);
   merged.fontSize = Math.min(36, Math.max(12, Number(merged.fontSize) || 16));
+  merged.subtitleBgColor = sanitizeHexColor(
+    merged.subtitleBgColor,
+    DEFAULT_SETTINGS.subtitleBgColor,
+  );
+  merged.subtitleLayout =
+    merged.subtitleLayout === 'split' ? 'split' : 'stacked';
+  merged.sourceTextColor = sanitizeHexColor(
+    merged.sourceTextColor,
+    DEFAULT_SETTINGS.sourceTextColor,
+  );
+  merged.translatedTextColor = sanitizeHexColor(
+    merged.translatedTextColor,
+    DEFAULT_SETTINGS.translatedTextColor,
+  );
   merged.overlayWidth = sanitizeOverlayDimension(merged.overlayWidth, MIN_OVERLAY_WIDTH);
   merged.overlayHeight = sanitizeOverlayDimension(merged.overlayHeight, MIN_OVERLAY_HEIGHT);
   merged.vadSilenceSeconds = Number(

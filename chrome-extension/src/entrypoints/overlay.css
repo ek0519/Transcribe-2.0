@@ -172,6 +172,66 @@
   gap: 4px;
 }
 
+.mt-icon-seg {
+  display: inline-flex;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.mt-icon-btn {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  border-radius: 4px;
+  padding: 2px 5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mt-icon-btn:hover {
+  color: #f8fafc;
+}
+
+.mt-icon-btn.active {
+  background: #3b82f6;
+  color: #ffffff;
+}
+
+.mt-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mt-copy-btn.copied {
+  border-color: rgba(34, 197, 94, 0.6);
+  color: #86efac;
+}
+
+.mt-col-headers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 5px 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  color: #94a3b8;
+  align-items: center;
+}
+
+.mt-col-head-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
 .mt-ctrl-btn {
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.06);
@@ -242,11 +302,59 @@
 }
 
 .mt-line {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 3px;
+  padding-bottom: 22px;
   text-align: center;
   transition: opacity 0.2s ease;
+}
+
+.mt-line.mt-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  text-align: left;
+  align-items: start;
+}
+
+.mt-line.mt-split .mt-translated {
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  padding-left: 12px;
+}
+
+.mt-row-copy {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 23, 42, 0.88);
+  color: #94a3b8;
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.mt-line:hover .mt-row-copy,
+.mt-row-copy.copied {
+  opacity: 1;
+}
+
+.mt-row-copy:hover {
+  color: #ffffff;
+  border-color: #3b82f6;
+}
+
+.mt-row-copy.copied {
+  color: #86efac;
+  border-color: #22c55e;
 }
 
 .mt-history {

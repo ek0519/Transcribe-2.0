@@ -70,6 +70,25 @@ export interface Messages {
   showSubtitlesPill: string;
   overlayListening: string;
   overlayIdle: string;
+  sidepanelSubtitlesTitle: string;
+  restoreOverlayBtn: string;
+  noSubtitlesYet: string;
+  settingsDrawerTitle: string;
+  expandSettings: string;
+  collapseSettings: string;
+  subtitleBgColor: string;
+  sourceTextColor: string;
+  translatedTextColor: string;
+  resetColors: string;
+  layoutStackedTitle: string;
+  layoutSplitTitle: string;
+  copyAllBilingual: string;
+  copyAllSource: string;
+  copyAllTranslated: string;
+  copySegmentTitle: string;
+  copiedLabel: string;
+  sourceColLabel: string;
+  translatedColLabel: string;
 }
 
 const EN: Messages = {
@@ -121,6 +140,25 @@ const EN: Messages = {
   showSubtitlesPill: 'Show subtitles',
   overlayListening: 'Listening',
   overlayIdle: 'Idle',
+  sidepanelSubtitlesTitle: 'Live Subtitles (Side Panel)',
+  restoreOverlayBtn: 'Show on Page',
+  noSubtitlesYet: 'Waiting for subtitles…',
+  settingsDrawerTitle: 'Settings & Capture Controls',
+  expandSettings: '▼ Expand',
+  collapseSettings: '▲ Hide',
+  subtitleBgColor: 'Background',
+  sourceTextColor: 'Source',
+  translatedTextColor: 'Translation',
+  resetColors: 'Reset colors',
+  layoutStackedTitle: 'Stacked layout',
+  layoutSplitTitle: 'Side-by-side layout',
+  copyAllBilingual: 'Copy All',
+  copyAllSource: 'Source',
+  copyAllTranslated: 'Translation',
+  copySegmentTitle: 'Copy segment',
+  copiedLabel: 'Copied',
+  sourceColLabel: 'Source',
+  translatedColLabel: 'Translation',
 };
 
 const ZH_TW: Messages = {
@@ -172,6 +210,25 @@ const ZH_TW: Messages = {
   showSubtitlesPill: '顯示字幕',
   overlayListening: '聆聽中',
   overlayIdle: '待機中',
+  sidepanelSubtitlesTitle: '即時字幕檢視模式',
+  restoreOverlayBtn: '恢復網頁懸浮',
+  noSubtitlesYet: '等待字幕中…',
+  settingsDrawerTitle: '設定與收音控制',
+  expandSettings: '▼ 展開',
+  collapseSettings: '▲ 隱藏',
+  subtitleBgColor: '字幕背景',
+  sourceTextColor: '原始文字',
+  translatedTextColor: '翻譯文字',
+  resetColors: '重設配色',
+  layoutStackedTitle: '逐行上下對照',
+  layoutSplitTitle: '左右分欄對照',
+  copyAllBilingual: '雙語整篇',
+  copyAllSource: '原文',
+  copyAllTranslated: '譯文',
+  copySegmentTitle: '複製此片段',
+  copiedLabel: '已複製',
+  sourceColLabel: '原始文字',
+  translatedColLabel: '翻譯文字',
 };
 
 const JA: Messages = {
@@ -223,6 +280,25 @@ const JA: Messages = {
   showSubtitlesPill: '字幕を表示',
   overlayListening: '受信中',
   overlayIdle: '待機中',
+  sidepanelSubtitlesTitle: 'ライブ字幕モード',
+  restoreOverlayBtn: 'ページに表示',
+  noSubtitlesYet: '字幕を待機中…',
+  settingsDrawerTitle: '設定と音声キャプチャ',
+  expandSettings: '▼ 開く',
+  collapseSettings: '▲ 隠す',
+  subtitleBgColor: '背景色',
+  sourceTextColor: '原文',
+  translatedTextColor: '翻訳文',
+  resetColors: '色をリセット',
+  layoutStackedTitle: '上下表示',
+  layoutSplitTitle: '左右分割',
+  copyAllBilingual: 'すべてコピー',
+  copyAllSource: '原文',
+  copyAllTranslated: '翻訳',
+  copySegmentTitle: 'この文をコピー',
+  copiedLabel: 'コピー済み',
+  sourceColLabel: '原文',
+  translatedColLabel: '翻訳文',
 };
 
 export const MESSAGES: Record<UILocale, Messages> = {

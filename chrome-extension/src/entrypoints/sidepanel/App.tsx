@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { SettingsForm } from '../../components/popup/SettingsForm';
 import {
   checkHealth,
@@ -8,12 +8,30 @@ import {
 import { getMessages, type UILocale } from '../../lib/i18n/messages';
 import { loadSettings, saveSettings } from '../../lib/storage/settings';
 import {
+  CopyIcon,
+  SplitLayoutIcon,
+  StackedLayoutIcon,
+} from '../../components/subtitles/SubtitleIcons';
+import {
+  copyToClipboard,
+  formatBilingualAll,
+  formatSegmentText,
+  formatSourceAll,
+  formatTranslatedAll,
+} from '../../lib/subtitles/copy';
+import {
+  applySubtitleEvent,
+  INITIAL_SUBTITLE_STATE,
+  type SubtitleState,
+} from '../../lib/subtitles/store';
+import {
   DEFAULT_SETTINGS,
   INITIAL_SESSION_STATE,
   type CaptureSessionState,
   type ExtensionSettings,
   type RuntimeMessage,
   type STTModelAlias,
+  type SubtitleItem,
 } from '../../types/protocol';
 
 interface ActiveTabInfo {
@@ -46,6 +64,26 @@ export function App() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [panelTab, setPanelTab] = useState<PanelTab>('capture');
+  const [subtitles, setSubtitles] = useState<SubtitleState>(INITIAL_SUBTITLE_STATE);
+  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [autoCenter, setAutoCenter] = useState(true);
+  const [bottomSlack, setBottomSlack] = useState(80);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const subFeedRef = useRef<HTMLDivElement | null>(null);
+  const heroRef = useRef<HTMLDivElement | null>(null);
+
+  const handleCopy = useCallback(async (text: string, key: string) => {
+    const ok = await copyToClipboard(text);
+    if (!ok) return;
+    setCopiedId(key);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedId(null);
+    }, 1400);
+  }, []);
 
   const refreshServer = useCallback(async (port: number) => {
     try {
@@ -105,20 +143,75 @@ export function App() {
     const onMessage = (message: RuntimeMessage) => {
       if (message.type === 'SESSION_STATE_UPDATED') {
         setSession(message.state);
+      } else if (message.type === 'SUBTITLE_EVENT') {
+        setSubtitles((prev) => applySubtitleEvent(prev, message.event));
+      } else if (message.type === 'SUBTITLE_CLEAR') {
+        setSubtitles(INITIAL_SUBTITLE_STATE);
       }
     };
+    const onStorageChange = () => {
+      void loadSettings().then((loaded) => setSettings(loaded));
+    };
     chrome.runtime.onMessage.addListener(onMessage);
+    chrome.storage.onChanged.addListener(onStorageChange);
     return () => {
       chrome.tabs.onActivated.removeListener(onTabActivated);
       chrome.tabs.onUpdated.removeListener(onTabUpdated);
       chrome.runtime.onMessage.removeListener(onMessage);
+      chrome.storage.onChanged.removeListener(onStorageChange);
     };
   }, [refreshServer]);
+
+  const centerHero = useCallback(() => {
+    const container = subFeedRef.current;
+    const hero = heroRef.current;
+    if (!container || !hero) return;
+    const slack = Math.max(
+      12,
+      Math.floor((container.clientHeight - hero.clientHeight) / 2),
+    );
+    setBottomSlack((prev) => (prev === slack ? prev : slack));
+    const target =
+      hero.offsetTop - container.clientHeight / 2 + hero.clientHeight / 2;
+    container.scrollTop = Math.max(0, target);
+  }, []);
+
+  useEffect(() => {
+    if (!settings.overlayVisible && autoCenter) {
+      requestAnimationFrame(centerHero);
+    }
+  }, [
+    settings.overlayVisible,
+    autoCenter,
+    drawerOpen,
+    settings.fontSize,
+    subtitles.finals,
+    subtitles.partial,
+    centerHero,
+  ]);
+
+  useEffect(() => {
+    const container = subFeedRef.current;
+    if (settings.overlayVisible || !container || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      if (autoCenter) {
+        centerHero();
+      }
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [settings.overlayVisible, autoCenter, centerHero]);
 
   const handleStartCapture = useCallback(async () => {
     if (!activeTab?.id || actionBusy) return;
     setActionBusy(true);
     try {
+      if (!settings.overlayVisible) {
+        const next = await saveSettings({ overlayVisible: true });
+        setSettings(next);
+      }
       await chrome.runtime.sendMessage({
         type: 'POPUP_START_CAPTURE',
         tabId: activeTab.id,
@@ -127,7 +220,7 @@ export function App() {
     } finally {
       setActionBusy(false);
     }
-  }, [activeTab, actionBusy]);
+  }, [activeTab, actionBusy, settings.overlayVisible]);
 
   const handleStopCapture = async () => {
     if (actionBusy) return;
@@ -163,69 +256,62 @@ export function App() {
     !isCapturing;
   const t = getMessages(settings.uiLocale);
 
-  return (
-    <div class="popup-root">
-      <header class="popup-header">
-        <div class="brand">
-          <span class="brand-dot" data-online={String(Boolean(serverOnline))} />
-          <div>
-            <h1 class="brand-title">Transcribe 2.0</h1>
-            <p class="brand-subtitle">
-              127.0.0.1:{settings.serverPort}
-              {health?.active_model ? ` · ${health.active_model.split('/').pop()}` : ''}
-            </p>
-          </div>
-        </div>
-        <div class="header-actions">
-          <div class="lang-pill" role="group" aria-label={t.uiLanguage}>
-            {LOCALE_FLAGS.map((item) => (
-              <button
-                key={item.locale}
-                type="button"
-                class={`lang-pill-btn ${settings.uiLocale === item.locale ? 'active' : ''}`}
-                title={item.label}
-                aria-label={item.label}
-                onClick={() => {
-                  const patch: Partial<ExtensionSettings> = { uiLocale: item.locale };
-                  if (settings.targetLanguage === settings.uiLocale) {
-                    patch.targetLanguage = item.locale;
-                  }
-                  void handleSettingsChange(patch);
-                }}
-              >
-                {item.flag}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            class="btn btn-sm btn-ghost"
-            onClick={() => void refreshServer(settings.serverPort)}
-            title={t.refresh}
+  const allSubtitleItems = subtitles.partial
+    ? [...subtitles.finals, subtitles.partial]
+    : subtitles.finals;
+
+  const renderSubtitleItem = (item: SubtitleItem, isHero: boolean) => {
+    const showSource =
+      settings.displayMode !== 'translated-only' || !item.translatedText;
+    const showTranslated = Boolean(item.translatedText);
+    const isSplit =
+      settings.subtitleLayout === 'split' && showSource && showTranslated;
+    const enSize = isHero ? settings.fontSize + 2 : Math.max(14, settings.fontSize);
+    const zhSize = isHero
+      ? Math.max(16, settings.fontSize)
+      : Math.max(14, settings.fontSize - 2);
+    const isCopied = copiedId === item.id;
+
+    return (
+      <div
+        key={item.id}
+        ref={isHero ? heroRef : undefined}
+        class={`sp-sub-item ${isHero ? 'sp-sub-hero' : 'sp-sub-history'} ${
+          isSplit ? 'sp-sub-split' : 'sp-sub-stacked'
+        }`}
+      >
+        {showSource && (
+          <div
+            class="sp-sub-en"
+            style={{ fontSize: `${enSize}px`, color: settings.sourceTextColor }}
           >
-            ↻
-          </button>
-        </div>
-      </header>
-
-      {serverOnline === false && (
-        <section class="card card-error">
-          <div class="card-header">
-            <span class="card-title">{t.serverOfflineTitle}</span>
-            <button
-              type="button"
-              class="btn btn-sm btn-secondary"
-              onClick={() => void refreshServer(settings.serverPort)}
-            >
-              {t.retry}
-            </button>
+            {item.sourceText}
+            {!item.isFinal && <span class="sp-caret" />}
           </div>
-          <p class="card-copy">
-            {serverError ?? t.serverOfflineCopy(settings.serverPort)}
-          </p>
-        </section>
-      )}
+        )}
+        {showTranslated && (
+          <div
+            class="sp-sub-zh"
+            style={{ fontSize: `${zhSize}px`, color: settings.translatedTextColor }}
+          >
+            {item.translatedText}
+          </div>
+        )}
+        <button
+          type="button"
+          class={`sp-row-copy ${isCopied ? 'copied' : ''}`}
+          title={t.copySegmentTitle}
+          onClick={() => void handleCopy(formatSegmentText(item), item.id)}
+        >
+          <CopyIcon />
+          {isCopied && <span>{t.copiedLabel}</span>}
+        </button>
+      </div>
+    );
+  };
 
+  const renderTabsAndContent = () => (
+    <>
       <nav class="panel-tabs" role="tablist">
         <button
           type="button"
@@ -350,6 +436,256 @@ export function App() {
           onChange={(patch) => void handleSettingsChange(patch)}
           onRetryConnection={() => void refreshServer(settings.serverPort)}
         />
+      )}
+    </>
+  );
+
+  const hasSubtitles = subtitles.finals.length > 0 || subtitles.partial !== null;
+
+  return (
+    <div class={`popup-root ${!settings.overlayVisible ? 'split-mode' : ''}`}>
+      <header class="popup-header">
+        <div class="brand">
+          <span class="brand-dot" data-online={String(Boolean(serverOnline))} />
+          <div>
+            <h1 class="brand-title">Transcribe 2.0</h1>
+            <p class="brand-subtitle">
+              127.0.0.1:{settings.serverPort}
+              {health?.active_model ? ` · ${health.active_model.split('/').pop()}` : ''}
+            </p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <div class="lang-pill" role="group" aria-label={t.uiLanguage}>
+            {LOCALE_FLAGS.map((item) => (
+              <button
+                key={item.locale}
+                type="button"
+                class={`lang-pill-btn ${settings.uiLocale === item.locale ? 'active' : ''}`}
+                title={item.label}
+                aria-label={item.label}
+                onClick={() => {
+                  const patch: Partial<ExtensionSettings> = { uiLocale: item.locale };
+                  if (settings.targetLanguage === settings.uiLocale) {
+                    patch.targetLanguage = item.locale;
+                  }
+                  void handleSettingsChange(patch);
+                }}
+              >
+                {item.flag}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            class="btn btn-sm btn-ghost"
+            onClick={() => void refreshServer(settings.serverPort)}
+            title={t.refresh}
+          >
+            ↻
+          </button>
+        </div>
+      </header>
+
+      {serverOnline === false && (
+        <section class="card card-error">
+          <div class="card-header">
+            <span class="card-title">{t.serverOfflineTitle}</span>
+            <button
+              type="button"
+              class="btn btn-sm btn-secondary"
+              onClick={() => void refreshServer(settings.serverPort)}
+            >
+              {t.retry}
+            </button>
+          </div>
+          <p class="card-copy">
+            {serverError ?? t.serverOfflineCopy(settings.serverPort)}
+          </p>
+        </section>
+      )}
+
+      {!settings.overlayVisible ? (
+        <>
+          <div class="sp-settings-drawer">
+            <button
+              type="button"
+              class="drawer-toggle"
+              onClick={() => setDrawerOpen((prev) => !prev)}
+            >
+              <span>⚙ {t.settingsDrawerTitle}</span>
+              <span>{drawerOpen ? t.collapseSettings : t.expandSettings}</span>
+            </button>
+            {drawerOpen && <div class="drawer-body">{renderTabsAndContent()}</div>}
+          </div>
+
+          <section
+            class="sp-split-feed"
+            style={{ background: settings.subtitleBgColor }}
+            aria-live="polite"
+          >
+            <div class="sp-split-head">
+              <span class="sp-split-title">● {t.sidepanelSubtitlesTitle}</span>
+              <div class="sp-head-actions">
+                <div class="sp-icon-seg" role="group">
+                  <button
+                    type="button"
+                    class={`sp-icon-btn ${settings.subtitleLayout === 'stacked' ? 'active' : ''}`}
+                    title={t.layoutStackedTitle}
+                    onClick={() =>
+                      void handleSettingsChange({ subtitleLayout: 'stacked' })
+                    }
+                  >
+                    <StackedLayoutIcon />
+                  </button>
+                  <button
+                    type="button"
+                    class={`sp-icon-btn ${settings.subtitleLayout === 'split' ? 'active' : ''}`}
+                    title={t.layoutSplitTitle}
+                    onClick={() =>
+                      void handleSettingsChange({ subtitleLayout: 'split' })
+                    }
+                  >
+                    <SplitLayoutIcon />
+                  </button>
+                </div>
+                {hasSubtitles && (
+                  <button
+                    type="button"
+                    class={`sp-copy-pill ${copiedId === 'all' ? 'copied' : ''}`}
+                    onClick={() =>
+                      void handleCopy(formatBilingualAll(allSubtitleItems), 'all')
+                    }
+                  >
+                    <CopyIcon />
+                    <span>{copiedId === 'all' ? t.copiedLabel : t.copyAllBilingual}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  class="restore-btn"
+                  onClick={() => void handleSettingsChange({ overlayVisible: true })}
+                >
+                  {t.restoreOverlayBtn}
+                </button>
+              </div>
+            </div>
+            {settings.subtitleLayout === 'split' &&
+              settings.displayMode === 'bilingual' && (
+                <div class="sp-col-headers">
+                  <div class="sp-col-head-cell">
+                    <span>{t.sourceColLabel}</span>
+                    {hasSubtitles && (
+                      <button
+                        type="button"
+                        class={`sp-copy-pill ${copiedId === 'all-en' ? 'copied' : ''}`}
+                        onClick={() =>
+                          void handleCopy(formatSourceAll(allSubtitleItems), 'all-en')
+                        }
+                      >
+                        <CopyIcon />
+                        <span>
+                          {copiedId === 'all-en' ? t.copiedLabel : t.copyAllSource}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                  <div class="sp-col-head-cell">
+                    <span>{t.translatedColLabel}</span>
+                    {hasSubtitles && (
+                      <button
+                        type="button"
+                        class={`sp-copy-pill ${copiedId === 'all-zh' ? 'copied' : ''}`}
+                        onClick={() =>
+                          void handleCopy(
+                            formatTranslatedAll(allSubtitleItems),
+                            'all-zh',
+                          )
+                        }
+                      >
+                        <CopyIcon />
+                        <span>
+                          {copiedId === 'all-zh' ? t.copiedLabel : t.copyAllTranslated}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            <div
+              class="sp-split-scroll"
+              ref={subFeedRef}
+              onScroll={() => {
+                const container = subFeedRef.current;
+                const hero = heroRef.current;
+                if (!container || !hero) return;
+                const heroCenter = hero.offsetTop + hero.clientHeight / 2;
+                const viewCenter = container.scrollTop + container.clientHeight / 2;
+                const nearCenter = Math.abs(heroCenter - viewCenter) <= 36;
+                if (nearCenter !== autoCenter) {
+                  setAutoCenter(nearCenter);
+                }
+              }}
+            >
+              {!hasSubtitles ? (
+                <p class="sp-sub-empty">{t.noSubtitlesYet}</p>
+              ) : (
+                <>
+                  <div class="sp-top-spacer" />
+                  {subtitles.finals.map((item, idx) =>
+                    renderSubtitleItem(
+                      item,
+                      !subtitles.partial && idx === subtitles.finals.length - 1,
+                    ),
+                  )}
+                  {subtitles.partial && renderSubtitleItem(subtitles.partial, true)}
+                  <div style={{ flex: `0 0 ${bottomSlack}px` }} />
+                </>
+              )}
+            </div>
+            <div class="sp-feed-controls">
+              {!autoCenter && hasSubtitles && (
+                <button
+                  type="button"
+                  class="sp-jump-latest"
+                  onClick={() => {
+                    setAutoCenter(true);
+                    centerHero();
+                  }}
+                >
+                  ↓
+                </button>
+              )}
+              <div class="sp-font-pill" role="group" aria-label={t.fontSize}>
+                <button
+                  type="button"
+                  class="sp-font-btn"
+                  onClick={() =>
+                    void handleSettingsChange({
+                      fontSize: Math.max(12, settings.fontSize - 2),
+                    })
+                  }
+                >
+                  A-
+                </button>
+                <span class="sp-font-val">{settings.fontSize}</span>
+                <button
+                  type="button"
+                  class="sp-font-btn"
+                  onClick={() =>
+                    void handleSettingsChange({
+                      fontSize: Math.min(32, settings.fontSize + 2),
+                    })
+                  }
+                >
+                  A+
+                </button>
+              </div>
+            </div>
+          </section>
+        </>
+      ) : (
+        renderTabsAndContent()
       )}
 
       <div class="panel-footer">

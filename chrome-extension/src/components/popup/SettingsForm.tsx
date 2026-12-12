@@ -164,6 +164,60 @@ export function SettingsForm({
         </div>
       </div>
 
+      <div class="field">
+        <div class="color-header">
+          <span class="field-label">{t.subtitleBgColor} / {t.sourceTextColor} / {t.translatedTextColor}</span>
+          <button
+            type="button"
+            class="link-btn"
+            onClick={() =>
+              onChange({
+                subtitleBgColor: DEFAULT_SETTINGS.subtitleBgColor,
+                sourceTextColor: DEFAULT_SETTINGS.sourceTextColor,
+                translatedTextColor: DEFAULT_SETTINGS.translatedTextColor,
+              })
+            }
+          >
+            {t.resetColors}
+          </button>
+        </div>
+        <div class="color-grid">
+          <label class="color-item">
+            <input
+              type="color"
+              class="color-input"
+              value={settings.subtitleBgColor}
+              onInput={(e) =>
+                onChange({ subtitleBgColor: (e.target as HTMLInputElement).value })
+              }
+            />
+            <span class="color-name">{t.subtitleBgColor}</span>
+          </label>
+          <label class="color-item">
+            <input
+              type="color"
+              class="color-input"
+              value={settings.sourceTextColor}
+              onInput={(e) =>
+                onChange({ sourceTextColor: (e.target as HTMLInputElement).value })
+              }
+            />
+            <span class="color-name">{t.sourceTextColor}</span>
+          </label>
+          <label class="color-item">
+            <input
+              type="color"
+              class="color-input"
+              value={settings.translatedTextColor}
+              onInput={(e) =>
+                onChange({ translatedTextColor: (e.target as HTMLInputElement).value })
+              }
+            />
+            <span class="color-name">{t.translatedTextColor}</span>
+          </label>
+        </div>
+      </div>
+
       <label class="checkbox-label">
         <input
           type="checkbox"
