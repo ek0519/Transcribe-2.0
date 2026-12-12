@@ -175,6 +175,29 @@ class TestListModels:
 
 
 class TestSummarizeAndPromptReload:
+    def test_custom_prompt_path_takes_priority_and_falls_back_dynamically(
+        self, tmp_path: Path
+    ) -> None:
+        builtin_prompt = _write_prompt(tmp_path / "builtin.md", "BUILTIN PROMPT")
+        custom_prompt = tmp_path / "prompts" / "meeting_summary.md"
+
+        svc = MeetingSummaryService(
+            prompt_path=builtin_prompt,
+            custom_prompt_path=custom_prompt,
+        )
+
+        # Without custom file, falls back to built-in prompt
+        assert svc._load_system_prompt() == "BUILTIN PROMPT"
+
+        # Creating custom file overrides built-in dynamically
+        custom_prompt.parent.mkdir(parents=True, exist_ok=True)
+        _write_prompt(custom_prompt, "CUSTOM USER PROMPT")
+        assert svc._load_system_prompt() == "CUSTOM USER PROMPT"
+
+        # Removing custom file falls back to built-in again
+        custom_prompt.unlink()
+        assert svc._load_system_prompt() == "BUILTIN PROMPT"
+
     def test_dynamic_prompt_reload_and_single_stage_summarize(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:

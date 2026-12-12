@@ -23,7 +23,12 @@ set_tracing_disabled(True)
 
 DEFAULT_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_LLM_MODEL = "gpt-6.1-terra"
-DEFAULT_PROMPT_PATH = Path(__file__).resolve().parent.parent / "prompts" / "meeting_summary.md"
+CUSTOM_PROMPT_PATH = (
+    Path(__file__).resolve().parent.parent.parent / "prompts" / "meeting_summary.md"
+)
+BUILTIN_PROMPT_PATH = (
+    Path(__file__).resolve().parent.parent / "prompts" / "meeting_summary.md"
+)
 
 MAP_REDUCE_THRESHOLD = 30_000
 MAP_CHUNK_SIZE = 18_000
@@ -68,6 +73,7 @@ class MeetingSummaryService:
         api_key: str | None = None,
         default_model: str | None = None,
         prompt_path: Path | None = None,
+        custom_prompt_path: Path | None = None,
     ) -> None:
         raw_base_url = (
             base_url
@@ -91,11 +97,15 @@ class MeetingSummaryService:
         )
         self._default_model = (raw_model or "").strip() or DEFAULT_LLM_MODEL
 
-        if prompt_path is not None:
-            self._prompt_path = Path(prompt_path)
+        self._prompt_path = (
+            Path(prompt_path) if prompt_path is not None else BUILTIN_PROMPT_PATH
+        )
+        if custom_prompt_path is not None:
+            self._custom_prompt_path: Path | None = Path(custom_prompt_path)
+        elif prompt_path is not None:
+            self._custom_prompt_path = None
         else:
-            env_prompt = os.getenv("MEETING_PROMPT_PATH", "").strip()
-            self._prompt_path = Path(env_prompt) if env_prompt else DEFAULT_PROMPT_PATH
+            self._custom_prompt_path = CUSTOM_PROMPT_PATH
 
     @property
     def default_model(self) -> str:
@@ -108,15 +118,22 @@ class MeetingSummaryService:
             api_key=self._api_key or "no-key",
         )
 
+    def _resolve_prompt_path(self) -> Path:
+        """Prefer user custom prompts/meeting_summary.md when present, else built-in default."""
+        if self._custom_prompt_path is not None and self._custom_prompt_path.is_file():
+            return self._custom_prompt_path
+        return self._prompt_path
+
     def _load_system_prompt(self) -> str:
-        if not self._prompt_path.exists():
+        path = self._resolve_prompt_path()
+        if not path.exists():
             raise FileNotFoundError(
-                f"Meeting summary prompt file not found: {self._prompt_path}"
+                f"Meeting summary prompt file not found: {path}"
             )
-        prompt = self._prompt_path.read_text(encoding="utf-8").strip()
+        prompt = path.read_text(encoding="utf-8").strip()
         if not prompt:
             raise ValueError(
-                f"Meeting summary prompt file is empty: {self._prompt_path}"
+                f"Meeting summary prompt file is empty: {path}"
             )
         return prompt
 

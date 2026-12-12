@@ -12,7 +12,6 @@ from app.config import (
     MEETING_LLM_API_KEY,
     MEETING_LLM_BASE_URL,
     MEETING_LLM_MODEL,
-    MEETING_PROMPT_PATH,
 )
 from app.mcp import bind_services, mcp
 from app.routers import jobs, meetings, system, ws
@@ -46,7 +45,6 @@ async def lifespan(app: FastAPI):
         base_url=MEETING_LLM_BASE_URL,
         api_key=MEETING_LLM_API_KEY,
         default_model=MEETING_LLM_MODEL,
-        prompt_path=MEETING_PROMPT_PATH,
     )
     meeting_service = MeetingService(
         download_service=download_service,

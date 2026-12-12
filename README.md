@@ -183,7 +183,7 @@ curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=srt"
   - `MEETING_LLM_API_KEY`：API Key（選填；本地代理伺服器可留空）。
   - `MEETING_LLM_MODEL`：預設摘要模型（可於 `/meetings` 下拉選單即時切換）。
 - **可編輯提示詞與超長逐字稿支援**：
-  - 系統提示詞位於 `app/prompts/meeting_summary.md`，每次執行摘要時動態讀取，修改後無需重啟伺服器即可生效。
+  - 系統提示詞優先讀取專案根目錄自訂檔 `prompts/meeting_summary.md`（已加入 `.gitignore`，不影響 `git pull`）；若未建立則自動使用內建 `app/prompts/meeting_summary.md`，每次執行摘要時動態讀取，修改後無需重啟伺服器即可生效。
   - 逐字稿超過 30,000 字元時自動啟用兩階段 Map-Reduce 分段彙整；亦支援免重跑 ASR 直接重新生成摘要。
 - **REST API 與 FastMCP 工具**：
   - **REST**：`POST /api/v1/meetings/upload`、`POST /api/v1/meetings/chunks`、`GET /api/v1/meetings/llm-models`、`GET /api/v1/meetings`、`GET /api/v1/meetings/{meeting_id}`、`PATCH /api/v1/meetings/{meeting_id}`、`GET /api/v1/meetings/{meeting_id}/download?format=md|txt`、`POST /api/v1/meetings/{meeting_id}/summarize`、`DELETE /api/v1/meetings/{meeting_id}`。

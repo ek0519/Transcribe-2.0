@@ -16,6 +16,7 @@ env/
 downloads/
 outputs/
 outputs_nano/
+prompts/
 *.wav
 *.webm
 *.mp3

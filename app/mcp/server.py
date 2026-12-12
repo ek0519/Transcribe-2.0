@@ -13,7 +13,6 @@ from app.config import (
     MEETING_LLM_API_KEY,
     MEETING_LLM_BASE_URL,
     MEETING_LLM_MODEL,
-    MEETING_PROMPT_PATH,
     MODEL_ALIASES,
     TRANSLATE_MODEL_ALIASES,
 )
@@ -79,7 +78,6 @@ def _get_meeting_service() -> MeetingService:
             base_url=MEETING_LLM_BASE_URL,
             api_key=MEETING_LLM_API_KEY,
             default_model=MEETING_LLM_MODEL,
-            prompt_path=MEETING_PROMPT_PATH,
         )
         _services["meeting"] = MeetingService(
             download_service=download_svc,
