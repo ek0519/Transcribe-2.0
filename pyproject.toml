@@ -5,7 +5,8 @@ description = "Local Apple Silicon (MLX) speech-to-text transcription and transl
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
-    "fastapi>=0.115.0",
+    "fastapi[standard]>=0.115.0",
+    "fastmcp>=4.0.0",
     "huggingface-hub>=0.25.0",
     "mlx-audio",
     "mlx-lm>=0.20.0",
@@ -13,6 +14,7 @@ dependencies = [
     "numpy>=1.26.0",
     "opencc-python-reimplemented>=0.1.7",
     "python-multipart>=0.0.9",
+    "scalar-fastapi>=1.0.0",
     "uvicorn[standard]>=0.30.0",
     "yt-dlp>=2025.0.0",
 ]

@@ -1,0 +1,265 @@
+import { useState } from 'preact/hooks';
+import { getMessages } from '../../lib/i18n/messages';
+import {
+  DEFAULT_SERVER_PORT,
+  DEFAULT_SETTINGS,
+  type ExtensionSettings,
+  type STTModelAlias,
+  type SubtitleDisplayMode,
+} from '../../types/protocol';
+
+interface SettingsFormProps {
+  section: 'language' | 'subtitle';
+  settings: ExtensionSettings;
+  onChange: (patch: Partial<ExtensionSettings>) => void;
+  onRetryConnection: () => void;
+}
+
+const SOURCE_LANGUAGES = [
+  { value: 'en', label: 'English (en)' },
+  { value: 'ja', label: '日本語 (ja)' },
+  { value: 'zh', label: '中文 (zh)' },
+  { value: 'ko', label: '한국어 (ko)' },
+  { value: 'fr', label: 'Français (fr)' },
+  { value: 'de', label: 'Deutsch (de)' },
+  { value: 'es', label: 'Español (es)' },
+  { value: 'auto', label: 'Auto-detect' },
+];
+
+const TARGET_LANGUAGES = [
+  { value: 'zh-TW', label: '繁體中文 (zh-TW)' },
+  { value: 'en', label: 'English (en)' },
+  { value: 'ja', label: '日本語 (ja)' },
+  { value: 'zh-CN', label: '简体中文 (zh-CN)' },
+  { value: 'ko', label: '한국어 (ko)' },
+  { value: 'fr', label: 'Français (fr)' },
+  { value: 'de', label: 'Deutsch (de)' },
+  { value: 'es', label: 'Español (es)' },
+];
+
+const FONT_SIZES = [
+  { value: 14, label: 'S' },
+  { value: 16, label: 'M' },
+  { value: 20, label: 'L' },
+  { value: 24, label: 'XL' },
+];
+
+export function SettingsForm({
+  section,
+  settings,
+  onChange,
+  onRetryConnection,
+}: SettingsFormProps) {
+  const [portDraft, setPortDraft] = useState(String(settings.serverPort));
+  const t = getMessages(settings.uiLocale);
+
+  const applyPort = () => {
+    const parsed = Number(portDraft.trim());
+    const valid =
+      Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535
+        ? parsed
+        : DEFAULT_SERVER_PORT;
+    setPortDraft(String(valid));
+    if (valid !== settings.serverPort) {
+      onChange({ serverPort: valid });
+      setTimeout(onRetryConnection, 50);
+    }
+  };
+
+  if (section === 'language') {
+    return (
+      <section class="card single-col">
+        <label class="field">
+          <span class="field-label">{t.sourceLanguage}</span>
+          <select
+            value={settings.sourceLanguage}
+            onChange={(e) =>
+              onChange({ sourceLanguage: (e.target as HTMLSelectElement).value })
+            }
+          >
+            {SOURCE_LANGUAGES.map((lang) => (
+              <option key={lang.value} value={lang.value}>
+                {lang.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label class="field">
+          <span class="field-label">{t.targetLanguage}</span>
+          <select
+            value={settings.targetLanguage}
+            onChange={(e) =>
+              onChange({ targetLanguage: (e.target as HTMLSelectElement).value })
+            }
+          >
+            <option value="off">{t.targetOff}</option>
+            {TARGET_LANGUAGES.map((lang) => (
+              <option key={lang.value} value={lang.value}>
+                {lang.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label class="field">
+          <span class="field-label">{t.asrModel}</span>
+          <select
+            value={settings.sttModel}
+            onChange={(e) =>
+              onChange({
+                sttModel: (e.target as HTMLSelectElement).value as STTModelAlias,
+              })
+            }
+          >
+            <option value="nano">{t.modelNano}</option>
+            <option value="2b">{t.model2B}</option>
+          </select>
+        </label>
+
+        <label class="checkbox-label">
+          <input
+            type="checkbox"
+            checked={settings.traditionalChinese}
+            onChange={(e) =>
+              onChange({ traditionalChinese: (e.target as HTMLInputElement).checked })
+            }
+          />
+          <span>{t.traditionalChinese}</span>
+        </label>
+      </section>
+    );
+  }
+
+  return (
+    <section class="card single-col">
+      <label class="field">
+        <span class="field-label">{t.subtitleMode}</span>
+        <select
+          value={settings.displayMode}
+          onChange={(e) =>
+            onChange({
+              displayMode: (e.target as HTMLSelectElement).value as SubtitleDisplayMode,
+            })
+          }
+        >
+          <option value="bilingual">{t.modeBilingual}</option>
+          <option value="translated-only">{t.modeTranslatedOnly}</option>
+        </select>
+      </label>
+
+      <div class="field">
+        <span class="field-label">{t.fontSize}</span>
+        <div class="segmented">
+          {FONT_SIZES.map((preset) => (
+            <button
+              key={preset.value}
+              type="button"
+              class={`seg-btn ${settings.fontSize === preset.value ? 'active' : ''}`}
+              onClick={() => onChange({ fontSize: preset.value })}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <label class="checkbox-label">
+        <input
+          type="checkbox"
+          checked={settings.overlayVisible}
+          onChange={(e) =>
+            onChange({ overlayVisible: (e.target as HTMLInputElement).checked })
+          }
+        />
+        <span>{t.showOverlay}</span>
+      </label>
+
+      <div class="advanced-wrap">
+        <div class="card-header">
+          <span class="field-label">{t.vadTitle}</span>
+          <button
+            type="button"
+            class="link-btn"
+            onClick={() =>
+              onChange({
+                vadSilenceSeconds: DEFAULT_SETTINGS.vadSilenceSeconds,
+                vadMaxSeconds: DEFAULT_SETTINGS.vadMaxSeconds,
+                vadRmsThreshold: DEFAULT_SETTINGS.vadRmsThreshold,
+              })
+            }
+          >
+            {t.vadReset}
+          </button>
+        </div>
+
+        <label class="field">
+          <span class="field-label">{t.vadSilence}</span>
+          <input
+            type="number"
+            step="0.05"
+            min={0.2}
+            max={3.0}
+            value={settings.vadSilenceSeconds}
+            onChange={(e) =>
+              onChange({
+                vadSilenceSeconds: Number((e.target as HTMLInputElement).value),
+              })
+            }
+          />
+        </label>
+
+        <label class="field">
+          <span class="field-label">{t.vadMax}</span>
+          <input
+            type="number"
+            step="1"
+            min={3}
+            max={30}
+            value={settings.vadMaxSeconds}
+            onChange={(e) =>
+              onChange({
+                vadMaxSeconds: Number((e.target as HTMLInputElement).value),
+              })
+            }
+          />
+        </label>
+
+        <label class="field">
+          <span class="field-label">{t.vadRms}</span>
+          <input
+            type="number"
+            step="0.002"
+            min={0.002}
+            max={0.1}
+            value={settings.vadRmsThreshold}
+            onChange={(e) =>
+              onChange({
+                vadRmsThreshold: Number((e.target as HTMLInputElement).value),
+              })
+            }
+          />
+        </label>
+
+        <label class="field port-field">
+          <span class="field-label">{t.serverPort}</span>
+          <div class="port-input-group">
+            <input
+              type="number"
+              min={1}
+              max={65535}
+              value={portDraft}
+              onInput={(e) => setPortDraft((e.target as HTMLInputElement).value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') applyPort();
+              }}
+            />
+            <button type="button" class="btn btn-sm btn-secondary" onClick={applyPort}>
+              {t.apply}
+            </button>
+          </div>
+        </label>
+      </div>
+    </section>
+  );
+}

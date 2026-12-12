@@ -16,7 +16,7 @@ class JobStatus(str, Enum):
 
 
 class YouTubeInfoRequest(BaseModel):
-    url: str = Field(..., description="YouTube 影片網址")
+    url: str = Field(..., description="YouTube video URL")
 
 
 class YouTubeInfoResponse(BaseModel):
@@ -27,16 +27,16 @@ class YouTubeInfoResponse(BaseModel):
 
 
 class YouTubeJobRequest(BaseModel):
-    url: str = Field(..., description="YouTube 影片網址")
-    model: str = Field("2b", description="模型別名 (2b, nano, 2b-8bit, nano-8bit) 或 HF ID")
-    language: str = Field("zh", description="語言代碼，例如 zh, en, ja, ko")
-    punctuation: bool = Field(True, description="是否輸出標點符號")
-    vad: bool = Field(True, description="是否啟用 VAD 分段（長音檔建議開啟）")
-    max_tokens: int = Field(512, ge=64, le=4096, description="單段最大輸出 token 數")
-    traditional_chinese: bool = Field(True, description="中文模式是否自動轉為台灣繁體中文")
+    url: str = Field(..., description="YouTube video URL")
+    model: str = Field("2b", description="Model alias (2b, nano, 2b-8bit, nano-8bit) or Hugging Face repo ID")
+    language: str = Field("zh", description="Spoken language code (e.g. zh, en, ja, ko)")
+    punctuation: bool = Field(True, description="Enable punctuation in transcript")
+    vad: bool = Field(True, description="Enable VAD segmentation (recommended for long audio)")
+    max_tokens: int = Field(512, ge=64, le=4096, description="Max output tokens per segment")
+    traditional_chinese: bool = Field(True, description="Convert Chinese output to Traditional Chinese (OpenCC s2tw)")
     translate_to: str | None = Field(
         None,
-        description="是否翻譯至目標語言（例如 zh-TW, en, ja, ko；留空則不翻譯）",
+        description="Optional target translation language (e.g. zh-TW, en, ja, ko; null to skip)",
     )
 
 
@@ -65,7 +65,7 @@ class JobResponse(BaseModel):
 
 
 class ModelSwitchRequest(BaseModel):
-    model: str = Field(..., description="目標模型別名 (2b, nano, 2b-8bit, nano-8bit) 或 HF ID")
+    model: str = Field(..., description="Target model alias (2b, nano, 2b-8bit, nano-8bit) or Hugging Face repo ID")
 
 
 class ModelSwitchResponse(BaseModel):

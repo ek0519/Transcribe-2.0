@@ -31,3 +31,9 @@ outputs_nano/
 .DS_Store
 .idea/
 .vscode/
+
+# Chrome Extension (WXT / Node)
+chrome-extension/node_modules/
+chrome-extension/dist/
+chrome-extension/.wxt/
+chrome-extension/.output/

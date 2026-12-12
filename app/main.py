@@ -47,7 +47,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Cohere Transcribe 2.0 MLX API",
-    description="YouTube 下載轉音檔與本地 MLX (Cohere Transcribe 2.0) 語音轉文字服務",
+    description="Local Apple Silicon (MLX) speech-to-text, YouTube transcription, and translation API.",
     version="1.0.0",
     docs_url=None,
     lifespan=lifespan,

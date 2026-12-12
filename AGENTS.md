@@ -19,6 +19,7 @@ Local Apple Silicon (MLX) speech-to-text, real-time transcription, and translati
   - `translation_service.py` — Lazy-loaded `PLaMo 3 Translate` MLX service with `threading.Lock`.
   - `job_service.py` — Async background job queue (`ThreadPoolExecutor`) and status tracking.
 - `app/static/index.html` — Real-time microphone transcription & bilingual translation Web UI.
+- `chrome-extension/` — WXT + Preact + TypeScript Chrome MV3 extension capturing tab audio (`tabCapture` + Offscreen + `pcm-worklet.js`) and rendering live bilingual subtitles over `WS /api/v1/ws/transcribe`.
 - `.agents/skills/youtube-transcribe/SKILL.md` — Workflow to run whenever the user shares a YouTube URL for transcription.
 - `downloads/` — Cached 16kHz mono WAV files and uploaded media.
 - `outputs/` — Generated `.txt`, `.json`, and curated `.md` transcripts.

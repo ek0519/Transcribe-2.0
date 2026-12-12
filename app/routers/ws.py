@@ -12,9 +12,13 @@ SAMPLE_RATE = 16000
 PRE_ROLL_SAMPLES = int(0.25 * SAMPLE_RATE)
 MIN_SPEECH_SAMPLES = int(0.35 * SAMPLE_RATE)
 PARTIAL_STEP_SAMPLES = int(1.2 * SAMPLE_RATE)
-SILENCE_COMMIT_SAMPLES = int(0.75 * SAMPLE_RATE)
-MAX_UTTERANCE_SAMPLES = int(15.0 * SAMPLE_RATE)
-RMS_THRESHOLD = 0.012
+DEFAULT_SILENCE_COMMIT_S = 0.75
+DEFAULT_MAX_UTTERANCE_S = 15.0
+DEFAULT_RMS_THRESHOLD = 0.012
+
+
+def _clamp(val: float, lo: float, hi: float) -> float:
+    return max(lo, min(hi, float(val)))
 
 
 @router.websocket("/ws/transcribe")
@@ -24,6 +28,9 @@ async def ws_transcribe(
     language: str = "zh",
     traditional_chinese: bool = True,
     translate_to: str | None = None,
+    vad_silence_s: float | None = None,
+    vad_max_s: float | None = None,
+    vad_rms_threshold: float | None = None,
 ) -> None:
     """Stream 16kHz float32 mono PCM over WebSocket and emit partial/final transcripts."""
     await websocket.accept()
@@ -36,6 +43,21 @@ async def ws_transcribe(
     active_lang = language
     active_tc = traditional_chinese
     active_translate_to = translate_to or None
+    active_silence_s = (
+        _clamp(vad_silence_s, 0.2, 3.0)
+        if vad_silence_s is not None
+        else DEFAULT_SILENCE_COMMIT_S
+    )
+    active_max_s = (
+        _clamp(vad_max_s, 3.0, 30.0)
+        if vad_max_s is not None
+        else DEFAULT_MAX_UTTERANCE_S
+    )
+    active_rms_threshold = (
+        _clamp(vad_rms_threshold, 0.002, 0.1)
+        if vad_rms_threshold is not None
+        else DEFAULT_RMS_THRESHOLD
+    )
 
     model_id, load_time = await asyncio.to_thread(model_service.switch_model, active_model)
     await websocket.send_json(
@@ -45,6 +67,9 @@ async def ws_transcribe(
             "language": active_lang,
             "traditional_chinese": active_tc,
             "translate_to": active_translate_to,
+            "vad_silence_s": active_silence_s,
+            "vad_max_s": active_max_s,
+            "vad_rms_threshold": active_rms_threshold,
             "load_time_s": load_time,
         }
     )
@@ -114,6 +139,12 @@ async def ws_transcribe(
                     active_tc = bool(data.get("traditional_chinese", active_tc))
                     if "translate_to" in data:
                         active_translate_to = data.get("translate_to") or None
+                    if data.get("vad_silence_s") is not None:
+                        active_silence_s = _clamp(data["vad_silence_s"], 0.2, 3.0)
+                    if data.get("vad_max_s") is not None:
+                        active_max_s = _clamp(data["vad_max_s"], 3.0, 30.0)
+                    if data.get("vad_rms_threshold") is not None:
+                        active_rms_threshold = _clamp(data["vad_rms_threshold"], 0.002, 0.1)
                     new_id, lt = await asyncio.to_thread(
                         model_service.switch_model, active_model
                     )
@@ -124,6 +155,9 @@ async def ws_transcribe(
                             "language": active_lang,
                             "traditional_chinese": active_tc,
                             "translate_to": active_translate_to,
+                            "vad_silence_s": active_silence_s,
+                            "vad_max_s": active_max_s,
+                            "vad_rms_threshold": active_rms_threshold,
                             "load_time_s": lt,
                         }
                     )
@@ -144,7 +178,7 @@ async def ws_transcribe(
                 continue
 
             rms = float(np.sqrt(np.mean(np.square(chunk))))
-            is_voiced = rms >= RMS_THRESHOLD
+            is_voiced = rms >= active_rms_threshold
 
             if not in_speech:
                 if is_voiced:
@@ -170,9 +204,11 @@ async def ws_transcribe(
             else:
                 silence_samples += chunk.size
 
+            silence_commit_samples = int(active_silence_s * SAMPLE_RATE)
+            max_utterance_samples = int(active_max_s * SAMPLE_RATE)
             if (
-                silence_samples >= SILENCE_COMMIT_SAMPLES
-                or utterance_samples >= MAX_UTTERANCE_SAMPLES
+                silence_samples >= silence_commit_samples
+                or utterance_samples >= max_utterance_samples
             ):
                 await run_inference("final")
                 reset_buffer()
