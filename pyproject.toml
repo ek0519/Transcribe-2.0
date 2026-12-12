@@ -3,7 +3,7 @@ name = "transcribe-2-0"
 version = "1.0.0"
 description = "Local Apple Silicon (MLX) speech-to-text transcription and translation service powered by Cohere Transcribe 2.0 and PLaMo 3 Translate."
 readme = "README.md"
-requires-python = ">=3.12,<3.14"
+requires-python = ">=3.12"
 dependencies = [
     "fastapi[standard]>=0.115.0",
     "fastmcp>=4.0.0",
