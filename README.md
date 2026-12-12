@@ -4,6 +4,12 @@
 
 Local real-time speech-to-text and bilingual subtitle system for **Apple Silicon (MLX)**, featuring a **FastAPI backend** and a **Chrome Extension (Side Panel + live tab subtitles)**.
 
+> [!TIP]
+> **New to GitHub? Copy & paste this prompt to your AI coding assistant (e.g. Antigravity, Cursor, Claude Code):**
+> ```text
+> Please clone https://github.com/ek0519/Transcribe-2.0.git into ~/Desktop/Transcribe-2.0, install all backend and Chrome extension dependencies (Homebrew, yt-dlp, ffmpeg, uv, pnpm, uv sync, and pnpm install && pnpm build inside chrome-extension), start the backend server with `uv run fastapi run app/main.py`, and guide me step-by-step to load ~/Desktop/Transcribe-2.0/chrome-extension/dist/chrome-mv3 into Chrome.
+> ```
+
 ---
 
 ## 1. Backend Setup (Mac / Apple Silicon)

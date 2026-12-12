@@ -4,6 +4,12 @@
 
 基於 **Apple Silicon MLX** 的本地即時語音辨識與雙語字幕系統，包含 **FastAPI 後端服務** 與 **Chrome Extension（即時分頁雙語字幕）**。
 
+> [!TIP]
+> **不會用 GitHub？直接複製下面這段給你的 AI 助手（如 Antigravity、Cursor、Claude Code）即可自動安裝：**
+> ```text
+> 請幫我把 https://github.com/ek0519/Transcribe-2.0.git clone 到桌面 (~/Desktop/Transcribe-2.0)，依照 README 完成所有後端與 Chrome 擴充功能的安裝（檢查 Homebrew、安裝 yt-dlp/ffmpeg/uv/pnpm、執行 uv sync、並在 chrome-extension 執行 pnpm install && pnpm build），接著啟動後端 `uv run fastapi run app/main.py`，並一步步引導我在 Chrome 載入 ~/Desktop/Transcribe-2.0/chrome-extension/dist/chrome-mv3。
+> ```
+
 ---
 
 ## 1. 後端架設（Mac / Apple Silicon）
