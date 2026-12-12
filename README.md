@@ -1,44 +1,44 @@
-**English** | [繁體中文](README.zh-TW.md)
+**繁體中文** | [English](README.en.md)
 
 # Transcribe 2.0 (MLX / Apple Silicon)
 
-Local real-time speech-to-text and bilingual subtitle system for **Apple Silicon (MLX)**, featuring a **FastAPI backend** and a **Chrome Extension (Side Panel + live tab subtitles)**.
+基於 **Apple Silicon MLX** 的本地即時語音辨識與雙語字幕系統，包含 **FastAPI 後端服務** 與 **Chrome Extension（即時分頁雙語字幕）**。
 
 > [!TIP]
-> **New to GitHub? Copy & paste this prompt to your AI coding assistant (e.g. Antigravity, Cursor, Claude Code):**
+> **不會用 GitHub？直接複製下面這段給你的 AI 助手（如 Antigravity、Cursor、Claude Code）即可自動安裝：**
 > ```text
-> Please clone https://github.com/ek0519/Transcribe-2.0.git into ~/Desktop/Transcribe-2.0, install all backend and Chrome extension dependencies (Homebrew, yt-dlp, ffmpeg, uv, pnpm, uv sync, and pnpm install && pnpm build inside chrome-extension), start the backend server with `uv run fastapi run app/main.py`, and guide me step-by-step to load ~/Desktop/Transcribe-2.0/chrome-extension/dist/chrome-mv3 into Chrome.
+> 請幫我把 https://github.com/ek0519/Transcribe-2.0.git clone 到桌面 (~/Desktop/Transcribe-2.0)，依照 README 完成所有後端與 Chrome 擴充功能的安裝（檢查 Homebrew、安裝 yt-dlp/ffmpeg/uv/pnpm、執行 uv sync、並在 chrome-extension 執行 pnpm install && pnpm build），接著啟動後端 `uv run fastapi run app/main.py`，並一步步引導我在 Chrome 載入 ~/Desktop/Transcribe-2.0/chrome-extension/dist/chrome-mv3。
 > ```
 
 ---
 
-## 1. Backend Setup (Mac / Apple Silicon)
+## 1. 後端架設（Mac / Apple Silicon）
 
-### Install & Start
+### 環境安裝與啟動
 
 ```bash
-# 0. Install Homebrew (if not installed)
+# 0. 若尚未安裝 Homebrew，先執行：
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 
-# 1. Install system dependencies
+# 1. 安裝系統工具
 brew install yt-dlp ffmpeg uv pnpm
 
-# 2. Install Python dependencies
+# 2. 安裝 Python 依賴（若預設 PyPI 較慢可加 --default-index https://mirrors.aliyun.com/pypi/simple/）
 uv sync
 
-# 3. Start the backend server (default: http://127.0.0.1:8000)
+# 3. 啟動後端服務（預設於 127.0.0.1:8000）
 uv run fastapi run app/main.py
 ```
 
-Once running, open the API reference at `http://127.0.0.1:8000/docs`:
+啟動後可確認健康狀態與 API 文件（`http://127.0.0.1:8000/docs`）：
 
 ![Scalar API Reference](docs/images/scalar-docs.png)
 
 ---
 
-## 2. Chrome Extension (Live Tab Subtitles & Translation)
+## 2. Chrome Extension（即時分頁字幕 + 雙語翻譯）
 
-### Build Extension
+### 建置擴充功能
 
 ```bash
 cd chrome-extension
@@ -46,33 +46,54 @@ pnpm install
 pnpm build
 ```
 
-### Load in Chrome
+### 載入到 Chrome
 
-1. Open `chrome://extensions` and enable **Developer mode** (top right).
-2. Click **Load unpacked** and select `chrome-extension/dist/chrome-mv3`.
+1. 打開 Chrome `chrome://extensions`，開啟右上角 **開發人員模式**。
+2. 點擊 **載入未封裝項目**，選擇專案內的 `chrome-extension/dist/chrome-mv3`。
 
-### Usage
+### 使用方式
 
-1. Switch to a **YouTube / Twitch / Google Meet** tab.
-2. Click the **Transcribe 2.0** icon in the toolbar to grant tab audio access and open the right-side **Side Panel**.
-3. Use **`🇹🇼 | 🇺🇸 | 🇯🇵`** at the top to switch UI language (which also updates the default translation target), and adjust ASR model (`Nano` / `2B`) or **VAD segmentation** as needed.
-4. Click **Start Tab Transcription** to display live bilingual subtitles with scrollable history.
+1. 切換到 **YouTube / Twitch / Google Meet** 等影片或會議分頁。
+2. 點擊瀏覽器右上角 **Transcribe 2.0** 圖示完成分頁授權並開啟右側 **Side Panel**。
+3. 頂部 **`🇹🇼 | 🇺🇸 | 🇯🇵`** 可切換介面語系（並自動設為預設翻譯目標），可依需求調整來源語言、ASR 模型（`Nano` / `2B`）與 **VAD 斷句秒數**。
+4. 點擊 **Start Tab Transcription**，即可在畫面上看到即時雙語字幕（支援往上滾動回看歷史句子）。
 
-![Chrome Extension Side Panel](docs/images/extension-sidepanel.png)
+![Chrome 擴充功能 Side Panel](docs/images/extension-sidepanel.png)
 
 ---
 
-## Project Structure
+## 3. OBS Studio 串接（直播即時字幕）
+
+若需由區網或本機 OBS 連線，請以 `0.0.0.0` 啟動後端（`.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000`）：
+
+1. **加入透明字幕圖層（瀏覽器來源）**：
+   - URL 填入 `http://127.0.0.1:8000/obs`（支援 `?size=34&color=ffffff&bg=0.55&lines=2&align=bottom`，跨機改填 Mac 區網 IP）。
+   - 尺寸設為 `1920 × 260`，放在畫面底部並確保圖層在攝影機／螢幕來源**上方**。
+2. **設定 OBS 音訊推流（設定 → 輸出 → 進階 → 錄製）**：
+   - 類型選 **自訂輸出（FFmpeg）** → **輸出至 URL**：`udp://127.0.0.1:9001`，容器格式：`mpegts`，音訊編碼器：`mp2`（或 `aac`）。
+3. **加入控制面板（選用 Dock）**：
+   - 在 OBS「停靠視窗 → 自訂瀏覽器停靠視窗」加入 `http://127.0.0.1:8000/subtitles`（純 ASR 預設使用 `2b`，開啟翻譯 Switch 自動切為 `nano`）。
+4. **開始使用**：在 `/subtitles` 點擊 **「接收 OBS 串流」**，再到 OBS 按 **「開始錄製」**（直播時同步按 **「開始串流」**）即可。
+
+---
+
+## 專案結構
 
 ```text
 transcribe-2.0/
-├── app/                     # FastAPI backend (routers / services / mcp)
-├── chrome-extension/        # Chrome MV3 extension (WXT + Preact + Side Panel)
-│   └── dist/chrome-mv3/     # Unpacked extension build output
+├── app/                     # FastAPI 後端服務
+├── chrome-extension/        # Chrome MV3 擴充功能 (Side Panel)
+│   └── dist/chrome-mv3/     # 建置產物（供 Chrome 載入未封裝項目）
 ├── docs/
-│   ├── DEVELOPMENT.md       # Developer guide (architecture, WebSocket, MCP, tests)
-│   └── images/              # README screenshots
-└── pyproject.toml           # Python dependencies (uv sync)
+│   ├── DEVELOPMENT.md       # 開發者文件（架構、API、WebSocket、MCP、測試）
+│   └── images/              # README 截圖
+└── pyproject.toml           # Python 依賴設定 (uv sync)
 ```
 
-> **For Developers**: See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for architecture details, WebSocket protocol, MCP server setup, and tests.
+> **開發者請看**：完整架構、WebSocket 協定、MCP 與單元測試說明請見 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
+
+---
+
+> [!IMPORTANT]
+> ### 「我想守住這個國家」
+> — **沈伯洋**

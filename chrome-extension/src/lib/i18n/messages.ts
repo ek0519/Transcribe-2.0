@@ -22,7 +22,7 @@ export interface Messages {
   refresh: string;
   serverOfflineTitle: string;
   retry: string;
-  serverOfflineCopy: (port: number) => string;
+  serverOfflineCopy: (port: number, host?: string) => string;
   tabCapture: string;
   tabLanguage: string;
   tabSubtitle: string;
@@ -61,6 +61,7 @@ export interface Messages {
   vadSilence: string;
   vadMax: string;
   vadRms: string;
+  serverHost: string;
   serverPort: string;
   apply: string;
 
@@ -89,14 +90,19 @@ export interface Messages {
   copiedLabel: string;
   sourceColLabel: string;
   translatedColLabel: string;
+  translateSwitchTitle: string;
+  translateSwitchSubOn: string;
+  translateSwitchSubOff: string;
+  asrOnlyBadge: string;
+  splitDisabledTitle: string;
 }
 
 const EN: Messages = {
   refresh: '↻ Refresh',
   serverOfflineTitle: 'Transcribe 2.0 Server Not Running',
   retry: 'Retry',
-  serverOfflineCopy: (port) =>
-    `Make sure the FastAPI server is running on port ${port} and click Retry.`,
+  serverOfflineCopy: (port, host = '127.0.0.1') =>
+    `Make sure the FastAPI server is running on ${host}:${port} and click Retry.`,
   tabCapture: 'Capture',
   tabLanguage: 'Language',
   tabSubtitle: 'Subtitles',
@@ -132,7 +138,8 @@ const EN: Messages = {
   vadSilence: 'Silence Commit (s, default 0.75)',
   vadMax: 'Max Utterance (s, default 15)',
   vadRms: 'RMS Threshold (default 0.012)',
-  serverPort: 'Local Server Port (127.0.0.1)',
+  serverHost: 'Server Host / IP',
+  serverPort: 'Server Port',
   apply: 'Apply',
 
   listeningPlaceholder: 'Listening for speech...',
@@ -159,14 +166,19 @@ const EN: Messages = {
   copiedLabel: 'Copied',
   sourceColLabel: 'Source',
   translatedColLabel: 'Translation',
+  translateSwitchTitle: 'Live Translation',
+  translateSwitchSubOn: 'Translate recognized speech',
+  translateSwitchSubOff: 'ASR transcription only (lower latency)',
+  asrOnlyBadge: '⚡ ASR only — translation skipped',
+  splitDisabledTitle: 'Side-by-side requires translation',
 };
 
 const ZH_TW: Messages = {
   refresh: '↻ 重新整理',
   serverOfflineTitle: 'Transcribe 2.0 伺服器未連線',
   retry: '重試',
-  serverOfflineCopy: (port) =>
-    `請確認 FastAPI 伺服器已運行於連接埠 ${port}，再點擊重試。`,
+  serverOfflineCopy: (port, host = '127.0.0.1') =>
+    `請確認 FastAPI 伺服器已運行於 ${host}:${port}，再點擊重試。`,
   tabCapture: '收音控制',
   tabLanguage: '語言模型',
   tabSubtitle: '字幕連線',
@@ -202,7 +214,8 @@ const ZH_TW: Messages = {
   vadSilence: '斷句靜音時間 (秒, 預設 0.75)',
   vadMax: '單句最長強制斷句 (秒, 預設 15)',
   vadRms: '音量靈敏度門檻 RMS (預設 0.012)',
-  serverPort: '本機伺服器埠 (127.0.0.1)',
+  serverHost: '伺服器位址 (Host / IP)',
+  serverPort: '伺服器埠 (Port)',
   apply: '套用',
 
   listeningPlaceholder: '正在聆聽語音...',
@@ -229,14 +242,19 @@ const ZH_TW: Messages = {
   copiedLabel: '已複製',
   sourceColLabel: '原始文字',
   translatedColLabel: '翻譯文字',
+  translateSwitchTitle: '啟用即時翻譯',
+  translateSwitchSubOn: 'ASR 辨識後翻譯為目標語言',
+  translateSwitchSubOff: '僅顯示原始語音轉錄，延遲更低',
+  asrOnlyBadge: '⚡ 僅使用 ASR 模型，已略過翻譯模型',
+  splitDisabledTitle: '未啟用翻譯時無法使用兩欄模式',
 };
 
 const JA: Messages = {
   refresh: '↻ 更新',
   serverOfflineTitle: 'Transcribe 2.0 サーバー未接続',
   retry: '再試行',
-  serverOfflineCopy: (port) =>
-    `FastAPI サーバーがポート ${port} で起動していることを確認して再試行してください。`,
+  serverOfflineCopy: (port, host = '127.0.0.1') =>
+    `FastAPI サーバーが ${host}:${port} で起動していることを確認して再試行してください。`,
   tabCapture: '音声取得',
   tabLanguage: '言語・モデル',
   tabSubtitle: '字幕・接続',
@@ -272,7 +290,8 @@ const JA: Messages = {
   vadSilence: '無音確定時間 (秒, デフォルト 0.75)',
   vadMax: '最大発話長 (秒, デフォルト 15)',
   vadRms: '音量しきい値 RMS (デフォルト 0.012)',
-  serverPort: 'ローカルサーバーポート (127.0.0.1)',
+  serverHost: 'サーバーホスト (IP)',
+  serverPort: 'サーバーポート (Port)',
   apply: '適用',
 
   listeningPlaceholder: '音声を待機しています...',
@@ -299,6 +318,11 @@ const JA: Messages = {
   copiedLabel: 'コピー済み',
   sourceColLabel: '原文',
   translatedColLabel: '翻訳文',
+  translateSwitchTitle: 'リアルタイム翻訳',
+  translateSwitchSubOn: '音声認識後に目標言語へ翻訳',
+  translateSwitchSubOff: '文字起こしのみ（低遅延）',
+  asrOnlyBadge: '⚡ ASR のみ — 翻訳をスキップ',
+  splitDisabledTitle: '翻訳オフ時は2列表示を使用できません',
 };
 
 export const MESSAGES: Record<UILocale, Messages> = {

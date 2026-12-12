@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Transcribe 2.0 · 即時字幕</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080a0f;
+      --surface: #171a23;
+      --surface-2: #1f2430;
+      --border: #2a3040;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --ok: #22c55e;
+      --danger: #ef4444;
+      --sub-en: #d4a72c;
+      --sub-zh: #e2e8f0;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang TC', 'Segoe UI', sans-serif;
+      font-size: 14px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 900px;
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Main 260px Subtitle Stage */
+    .subtitle-stage {
+      height: 260px;
+      background: #090b10;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .stage-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 36px 20px 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      text-align: center;
+    }
+
+    .stage-empty {
+      margin: auto;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .sub-line {
+      max-width: 92%;
+      transition: opacity 0.18s ease;
+    }
+
+    .sub-line.history {
+      opacity: 0.54;
+    }
+
+    .sub-line.hero {
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(212, 167, 44, 0.08);
+      border: 1px solid rgba(212, 167, 44, 0.28);
+    }
+
+    .sub-en {
+      color: var(--sub-en);
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.38;
+    }
+
+    .sub-line.history .sub-en {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .sub-zh {
+      color: var(--sub-zh);
+      font-size: 16px;
+      line-height: 1.42;
+      margin-top: 4px;
+    }
+
+    .sub-line.history .sub-zh {
+      font-size: 14px;
+    }
+
+    .stage-badge {
+      position: absolute;
+      top: 10px;
+      left: 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      z-index: 2;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--muted);
+    }
+    .dot.live {
+      background: var(--ok);
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
+    }
+    .dot.loading {
+      background: #f59e0b;
+    }
+
+    .stage-clear-btn {
+      position: absolute;
+      right: 12px;
+      bottom: 10px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 11px;
+      cursor: pointer;
+      z-index: 2;
+    }
+    .stage-clear-btn:hover { color: var(--text); border-color: var(--accent); }
+
+    /* Bottom Controls Bar (Variant A + Mic on Right) */
+    .controls-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .lang-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .field-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .field-inline label {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    select {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    select:focus { border-color: var(--accent); }
+
+    .switch-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 9px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+    }
+
+    .switch-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .switch-btn {
+      position: relative;
+      width: 38px;
+      height: 20px;
+      border-radius: 999px;
+      border: none;
+      background: #374151;
+      cursor: pointer;
+      padding: 0;
+      transition: background 0.16s ease;
+    }
+    .switch-btn[aria-checked='true'] { background: var(--accent); }
+
+    .switch-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      background: #fff;
+      transition: transform 0.16s ease;
+    }
+    .switch-btn[aria-checked='true'] .switch-thumb {
+      transform: translateX(18px);
+    }
+
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      white-space: nowrap;
+    }
+    .btn-primary { background: var(--accent); }
+    .btn-secondary {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn-danger { background: var(--danger); }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .error-banner {
+      display: none;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+    }
+    .error-banner.show { display: block; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="subtitle-stage">
+      <div class="stage-badge">
+        <span class="dot" id="statusDot"></span>
+        <span id="statusText">待機中</span>
+      </div>
+      <div class="stage-scroll" id="stageScroll">
+        <p class="stage-empty" id="emptyHint">點擊右下「開始收音」即可顯示即時字幕</p>
+      </div>
+      <button type="button" class="stage-clear-btn" id="clearBtn">清空</button>
+    </section>
+
+    <div class="error-banner" id="errorBanner"></div>
+
+    <div class="controls-bar">
+      <div class="lang-group">
+        <div class="field-inline">
+          <label for="inLang">輸入語言</label>
+          <select id="inLang">
+            <option value="zh">中文 (zh)</option>
+            <option value="en" selected>English (en)</option>
+            <option value="ja">日本語 (ja)</option>
+            <option value="ko">한국어 (ko)</option>
+          </select>
+        </div>
+
+        <div class="switch-wrap">
+          <span class="switch-label">翻譯</span>
+          <button type="button" class="switch-btn" role="switch" aria-checked="false" id="translateSwitch">
+            <span class="switch-thumb"></span>
+          </button>
+        </div>
+
+        <div class="field-inline" id="outLangWrap" style="display: none;">
+          <label for="outLang">輸出語言</label>
+          <select id="outLang">
+            <option value="zh-TW" selected>繁體中文</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="btn-group">
+        <button type="button" class="btn btn-secondary" id="obsBtn">接收 OBS 串流</button>
+        <button type="button" class="btn btn-primary" id="micBtn">開始收音</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const TARGET_SR = 16000;
+    const stageScroll = document.getElementById('stageScroll');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const errorBanner = document.getElementById('errorBanner');
+    const inLangEl = document.getElementById('inLang');
+    const outLangEl = document.getElementById('outLang');
+    const outLangWrap = document.getElementById('outLangWrap');
+    const translateSwitch = document.getElementById('translateSwitch');
+    const micBtn = document.getElementById('micBtn');
+    const obsBtn = document.getElementById('obsBtn');
+    const clearBtn = document.getElementById('clearBtn');
+
+    let translateEnabled = false;
+    let isRecording = false;
+    let activeSource = null; // 'mic' | 'obs' | null
+    let obsPollTimer = null;
+    let ws = null;
+    let mediaStream = null;
+    let audioCtx = null;
+    let processor = null;
+    let latestFinal = null;
+    let partial = null;
+
+    function setStatus(mode, text) {
+      statusDot.className = `dot ${mode}`;
+      statusText.textContent = text;
+    }
+
+    function showError(msg) {
+      errorBanner.textContent = msg;
+      errorBanner.classList.add('show');
+    }
+
+    function clearError() {
+      errorBanner.textContent = '';
+      errorBanner.classList.remove('show');
+    }
+
+    function renderSubtitles() {
+      const current = partial || latestFinal;
+
+      if (!current) {
+        stageScroll.innerHTML = '<p class="stage-empty">點擊右下「開始收音」即可顯示即時字幕</p>';
+        return;
+      }
+
+      stageScroll.innerHTML = '';
+      const row = document.createElement('div');
+      row.className = 'sub-line hero';
+
+      const en = document.createElement('div');
+      en.className = 'sub-en';
+      en.textContent = current.text;
+      row.appendChild(en);
+
+      if (translateEnabled && current.translated_text) {
+        const zh = document.createElement('div');
+        zh.className = 'sub-zh';
+        zh.textContent = current.translated_text;
+        row.appendChild(zh);
+      }
+      stageScroll.appendChild(row);
+    }
+
+    function downsampleTo16k(float32Array, inputSampleRate) {
+      if (inputSampleRate === TARGET_SR) return float32Array;
+      const ratio = inputSampleRate / TARGET_SR;
+      const newLen = Math.round(float32Array.length / ratio);
+      const out = new Float32Array(newLen);
+      for (let i = 0; i < newLen; i++) {
+        const start = Math.floor(i * ratio);
+        const end = Math.min(float32Array.length, Math.floor((i + 1) * ratio));
+        let sum = 0;
+        for (let j = start; j < end; j++) sum += float32Array[j];
+        out[i] = sum / Math.max(1, end - start);
+      }
+      return out;
+    }
+
+    function selectedModel() {
+      return translateEnabled ? 'nano' : '2b';
+    }
+
+    function pushLiveConfig() {
+      if (!isRecording) return;
+      if (activeSource === 'obs') {
+        fetch('/api/v1/obs/stream/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: selectedModel(),
+            language: inLangEl.value,
+            traditional_chinese: true,
+            translate_to: translateEnabled ? outLangEl.value : null,
+          }),
+        }).catch(() => {});
+        return;
+      }
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({
+        type: 'config',
+        model: selectedModel(),
+        language: inLangEl.value,
+        traditional_chinese: true,
+        translate_to: translateEnabled ? outLangEl.value : null,
+      }));
+    }
+
+    function attachSubtitleEvents(socket, label) {
+      socket.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'ready') {
+          setStatus('live', `${translateEnabled ? '聆聽中（含翻譯）' : '聆聽中（純 ASR）'} · ${label}`);
+        } else if (msg.type === 'partial') {
+          partial = { text: msg.text };
+          renderSubtitles();
+        } else if (msg.type === 'final') {
+          partial = null;
+          if (msg.text) {
+            latestFinal = { text: msg.text, translated_text: msg.translated_text || null };
+          }
+          renderSubtitles();
+        } else if (msg.type === 'clear') {
+          latestFinal = null;
+          partial = null;
+          renderSubtitles();
+        }
+      };
+    }
+
+    async function startObsStream() {
+      clearError();
+      activeSource = 'obs';
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      setStatus('loading', '啟動 OBS UDP (:9001) 接收中…');
+
+      ws = new WebSocket(`${proto}//${location.host}/api/v1/ws/subtitles`);
+      await new Promise((resolve, reject) => {
+        let settled = false;
+        ws.onopen = () => { settled = true; resolve(); };
+        ws.onerror = () => {
+          if (!settled) { settled = true; reject(new Error('字幕廣播 WebSocket 連線失敗')); }
+        };
+        ws.onclose = (ev) => {
+          if (!settled) {
+            settled = true;
+            reject(new Error(`字幕廣播連線已關閉 (code=${ev.code})`));
+          } else if (isRecording) {
+            stopRecording(true);
+          }
+        };
+      });
+      attachSubtitleEvents(ws, 'OBS UDP :9001');
+
+      const res = await fetch('/api/v1/obs/stream/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          udp_url: 'udp://0.0.0.0:9001',
+          model: selectedModel(),
+          language: inLangEl.value,
+          traditional_chinese: true,
+          translate_to: translateEnabled ? outLangEl.value : null,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `啟動 OBS 串流接收失敗 (HTTP ${res.status})`);
+      }
+
+      isRecording = true;
+      obsBtn.textContent = '停止 OBS 串流';
+      obsBtn.className = 'btn btn-danger';
+      micBtn.disabled = true;
+      setStatus('loading', '等待 OBS 推流至 :9001…');
+      clearInterval(obsPollTimer);
+      obsPollTimer = setInterval(async () => {
+        if (!isRecording || activeSource !== 'obs') return;
+        try {
+          const st = await fetch('/api/v1/obs/stream/status').then((r) => r.json());
+          if (st.last_error) {
+            showError(st.last_error);
+          } else if (st.chunks_received > 0) {
+            setStatus('live', `已收到 OBS 音訊 (${st.chunks_received} 段 · 音量 ${st.last_rms})`);
+          } else {
+            setStatus('loading', '等待 OBS 推流至 :9001…');
+          }
+        } catch {}
+      }, 1000);
+    }
+
+    async function startRecording() {
+      clearError();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('此瀏覽器環境不支援麥克風存取，請改用 Chrome 或 Safari 開啟 http://127.0.0.1:8000/subtitles');
+      }
+
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const params = new URLSearchParams({
+        model: selectedModel(),
+        language: inLangEl.value,
+        traditional_chinese: 'true',
+      });
+      if (translateEnabled) params.set('translate_to', outLangEl.value);
+
+      setStatus('loading', '連線並載入模型中…');
+      ws = new WebSocket(`${proto}//${location.host}/api/v1/ws/transcribe?${params.toString()}`);
+      ws.binaryType = 'arraybuffer';
+
+      await new Promise((resolve, reject) => {
+        let settled = false;
+        ws.onopen = () => { settled = true; resolve(); };
+        ws.onerror = () => {
+          if (!settled) { settled = true; reject(new Error('WebSocket 連線失敗，請確認後端服務是否運行')); }
+        };
+        ws.onclose = (ev) => {
+          if (!settled) {
+            settled = true;
+            reject(new Error(`WebSocket 連線已關閉 (code=${ev.code})`));
+          } else if (isRecording) {
+            showError(`WebSocket 連線中斷 (code=${ev.code})`);
+            stopRecording(true);
+          }
+        };
+      });
+
+      activeSource = 'mic';
+      attachSubtitleEvents(ws, '麥克風');
+
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
+      });
+
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: TARGET_SR });
+      const source = audioCtx.createMediaStreamSource(mediaStream);
+      processor = audioCtx.createScriptProcessor(4096, 1, 1);
+
+      processor.onaudioprocess = (e) => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          const pcm16k = downsampleTo16k(e.inputBuffer.getChannelData(0), audioCtx.sampleRate);
+          ws.send(pcm16k.buffer);
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(audioCtx.destination);
+
+      isRecording = true;
+      micBtn.textContent = '停止收音';
+      micBtn.className = 'btn btn-danger';
+      obsBtn.disabled = true;
+    }
+
+    function stopRecording(keepError = false) {
+      const wasObs = activeSource === 'obs';
+      isRecording = false;
+      activeSource = null;
+      clearInterval(obsPollTimer);
+      obsPollTimer = null;
+      micBtn.textContent = '開始收音';
+      micBtn.className = 'btn btn-primary';
+      micBtn.disabled = false;
+      obsBtn.textContent = '接收 OBS 串流';
+      obsBtn.className = 'btn btn-secondary';
+      obsBtn.disabled = false;
+      if (wasObs) {
+        fetch('/api/v1/obs/stream/stop', { method: 'POST' }).catch(() => {});
+      }
+      if (processor) { processor.disconnect(); processor = null; }
+      if (audioCtx) { audioCtx.close(); audioCtx = null; }
+      if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+      if (ws) {
+        try {
+          if (!wasObs && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'commit' }));
+          }
+          ws.close();
+        } catch {}
+        ws = null;
+      }
+      if (!keepError) clearError();
+      setStatus('', '待機中');
+    }
+
+    translateSwitch.addEventListener('click', () => {
+      translateEnabled = !translateEnabled;
+      translateSwitch.setAttribute('aria-checked', String(translateEnabled));
+      outLangWrap.style.display = translateEnabled ? 'inline-flex' : 'none';
+      pushLiveConfig();
+      renderSubtitles();
+    });
+
+    inLangEl.addEventListener('change', pushLiveConfig);
+    outLangEl.addEventListener('change', pushLiveConfig);
+
+    clearBtn.addEventListener('click', () => {
+      latestFinal = null;
+      partial = null;
+      if (activeSource === 'obs') {
+        fetch('/api/v1/obs/stream/clear', { method: 'POST' }).catch(() => {});
+      } else if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'clear' }));
+      }
+      renderSubtitles();
+    });
+
+    obsBtn.addEventListener('click', async () => {
+      if (isRecording) {
+        stopRecording();
+        return;
+      }
+      obsBtn.disabled = true;
+      try {
+        await startObsStream();
+      } catch (err) {
+        showError(err instanceof Error ? err.message : String(err));
+        stopRecording(true);
+      }
+    });
+
+    micBtn.addEventListener('click', async () => {
+      if (isRecording) {
+        stopRecording();
+        return;
+      }
+      micBtn.disabled = true;
+      try {
+        await startRecording();
+      } catch (err) {
+        showError(err instanceof Error ? err.message : String(err));
+        stopRecording(true);
+      } finally {
+        micBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

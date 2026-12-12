@@ -1,6 +1,10 @@
 """System, health, YouTube info, and model management endpoints."""
 
+import asyncio
+from typing import Any
+
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
 
 from app.config import MODEL_ALIASES
 from app.schemas import (
@@ -42,3 +46,67 @@ def youtube_info(req: YouTubeInfoRequest, request: Request) -> YouTubeInfoRespon
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"無法取得 YouTube 資訊: {exc}") from exc
     return YouTubeInfoResponse(**info)
+
+
+class ObsStreamStartRequest(BaseModel):
+    udp_url: str = "udp://0.0.0.0:9001"
+    model: str = "2b"
+    language: str = "zh"
+    traditional_chinese: bool = True
+    translate_to: str | None = None
+
+
+class ObsStreamConfigRequest(BaseModel):
+    model: str | None = None
+    language: str | None = None
+    traditional_chinese: bool | None = None
+    translate_to: str | None = None
+
+
+@router.get("/obs/stream/status")
+def obs_stream_status(request: Request) -> dict[str, Any]:
+    return request.app.state.obs_stream_service.status()
+
+
+@router.post("/obs/stream/start")
+async def obs_stream_start(
+    req: ObsStreamStartRequest, request: Request
+) -> dict[str, Any]:
+    obs_service = request.app.state.obs_stream_service
+    loop = asyncio.get_running_loop()
+    try:
+        return obs_service.start(
+            loop=loop,
+            udp_url=req.udp_url,
+            model=req.model,
+            language=req.language,
+            traditional_chinese=req.traditional_chinese,
+            translate_to=req.translate_to,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"無法啟動 OBS 串流接收: {exc}") from exc
+
+
+@router.post("/obs/stream/config")
+def obs_stream_config(
+    req: ObsStreamConfigRequest, request: Request
+) -> dict[str, Any]:
+    obs_service = request.app.state.obs_stream_service
+    return obs_service.update_config(
+        model=req.model,
+        language=req.language,
+        traditional_chinese=req.traditional_chinese,
+        translate_to=req.translate_to,
+        clear_translate=req.translate_to is None,
+    )
+
+
+@router.post("/obs/stream/stop")
+def obs_stream_stop(request: Request) -> dict[str, Any]:
+    return request.app.state.obs_stream_service.stop()
+
+
+@router.post("/obs/stream/clear")
+async def obs_stream_clear(request: Request) -> dict[str, str]:
+    await request.app.state.subtitle_broadcaster.broadcast({"type": "clear"})
+    return {"status": "ok"}

@@ -85,9 +85,9 @@ export function App() {
     }, 1400);
   }, []);
 
-  const refreshServer = useCallback(async (port: number) => {
+  const refreshServer = useCallback(async (port: number, host?: string) => {
     try {
-      const healthRes = await checkHealth(port);
+      const healthRes = await checkHealth(port, host);
       setHealth(healthRes);
       setServerOnline(healthRes.status === 'ok');
       setServerError(null);
@@ -105,7 +105,7 @@ export function App() {
   useEffect(() => {
     void loadSettings().then((loaded) => {
       setSettings(loaded);
-      void refreshServer(loaded.serverPort);
+      void refreshServer(loaded.serverPort, loaded.serverHost);
     });
 
     const refreshActiveTab = () => {
@@ -229,7 +229,7 @@ export function App() {
       await chrome.runtime.sendMessage({
         type: 'POPUP_STOP_CAPTURE',
       } satisfies RuntimeMessage);
-      void refreshServer(settings.serverPort);
+      void refreshServer(settings.serverPort, settings.serverHost);
     } finally {
       setActionBusy(false);
     }
@@ -259,13 +259,17 @@ export function App() {
   const allSubtitleItems = subtitles.partial
     ? [...subtitles.finals, subtitles.partial]
     : subtitles.finals;
+  const effectiveLayout = settings.translateEnabled ? settings.subtitleLayout : 'stacked';
 
   const renderSubtitleItem = (item: SubtitleItem, isHero: boolean) => {
     const showSource =
-      settings.displayMode !== 'translated-only' || !item.translatedText;
-    const showTranslated = Boolean(item.translatedText);
+      !settings.translateEnabled ||
+      settings.displayMode !== 'translated-only' ||
+      !item.translatedText;
+    const showTranslated =
+      settings.translateEnabled && Boolean(item.translatedText);
     const isSplit =
-      settings.subtitleLayout === 'split' && showSource && showTranslated;
+      effectiveLayout === 'split' && showSource && showTranslated;
     const enSize = isHero ? settings.fontSize + 2 : Math.max(14, settings.fontSize);
     const zhSize = isHero
       ? Math.max(16, settings.fontSize)
@@ -425,7 +429,9 @@ export function App() {
           section="language"
           settings={settings}
           onChange={(patch) => void handleSettingsChange(patch)}
-          onRetryConnection={() => void refreshServer(settings.serverPort)}
+          onRetryConnection={() =>
+            void refreshServer(settings.serverPort, settings.serverHost)
+          }
         />
       )}
 
@@ -434,7 +440,9 @@ export function App() {
           section="subtitle"
           settings={settings}
           onChange={(patch) => void handleSettingsChange(patch)}
-          onRetryConnection={() => void refreshServer(settings.serverPort)}
+          onRetryConnection={() =>
+            void refreshServer(settings.serverPort, settings.serverHost)
+          }
         />
       )}
     </>
@@ -450,7 +458,7 @@ export function App() {
           <div>
             <h1 class="brand-title">Transcribe 2.0</h1>
             <p class="brand-subtitle">
-              127.0.0.1:{settings.serverPort}
+              {settings.serverHost}:{settings.serverPort}
               {health?.active_model ? ` · ${health.active_model.split('/').pop()}` : ''}
             </p>
           </div>
@@ -479,7 +487,9 @@ export function App() {
           <button
             type="button"
             class="btn btn-sm btn-ghost"
-            onClick={() => void refreshServer(settings.serverPort)}
+            onClick={() =>
+              void refreshServer(settings.serverPort, settings.serverHost)
+            }
             title={t.refresh}
           >
             ↻
@@ -494,13 +504,15 @@ export function App() {
             <button
               type="button"
               class="btn btn-sm btn-secondary"
-              onClick={() => void refreshServer(settings.serverPort)}
+              onClick={() =>
+                void refreshServer(settings.serverPort, settings.serverHost)
+              }
             >
               {t.retry}
             </button>
           </div>
           <p class="card-copy">
-            {serverError ?? t.serverOfflineCopy(settings.serverPort)}
+            {serverError ?? t.serverOfflineCopy(settings.serverPort, settings.serverHost)}
           </p>
         </section>
       )}
@@ -530,7 +542,7 @@ export function App() {
                 <div class="sp-icon-seg" role="group">
                   <button
                     type="button"
-                    class={`sp-icon-btn ${settings.subtitleLayout === 'stacked' ? 'active' : ''}`}
+                    class={`sp-icon-btn ${effectiveLayout === 'stacked' ? 'active' : ''}`}
                     title={t.layoutStackedTitle}
                     onClick={() =>
                       void handleSettingsChange({ subtitleLayout: 'stacked' })
@@ -540,11 +552,17 @@ export function App() {
                   </button>
                   <button
                     type="button"
-                    class={`sp-icon-btn ${settings.subtitleLayout === 'split' ? 'active' : ''}`}
-                    title={t.layoutSplitTitle}
-                    onClick={() =>
-                      void handleSettingsChange({ subtitleLayout: 'split' })
+                    class={`sp-icon-btn ${effectiveLayout === 'split' ? 'active' : ''}`}
+                    disabled={!settings.translateEnabled}
+                    title={
+                      settings.translateEnabled
+                        ? t.layoutSplitTitle
+                        : t.splitDisabledTitle
                     }
+                    onClick={() => {
+                      if (!settings.translateEnabled) return;
+                      void handleSettingsChange({ subtitleLayout: 'split' });
+                    }}
                   >
                     <SplitLayoutIcon />
                   </button>
@@ -570,7 +588,7 @@ export function App() {
                 </button>
               </div>
             </div>
-            {settings.subtitleLayout === 'split' &&
+            {effectiveLayout === 'split' &&
               settings.displayMode === 'bilingual' && (
                 <div class="sp-col-headers">
                   <div class="sp-col-head-cell">

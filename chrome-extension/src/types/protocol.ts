@@ -1,5 +1,6 @@
 import { detectDefaultLocale, type UILocale } from '../lib/i18n/messages';
 
+export const DEFAULT_SERVER_HOST = '127.0.0.1';
 export const DEFAULT_SERVER_PORT = 8000;
 
 export type STTModelAlias = 'nano' | '2b' | 'nano-8bit' | '2b-8bit';
@@ -11,11 +12,13 @@ export type SubtitleLayoutMode = 'stacked' | 'split';
 export type FontSizePreset = 14 | 16 | 20 | 24;
 
 export interface ExtensionSettings {
+  serverHost: string;
   serverPort: number;
   uiLocale: UILocale;
   sttModel: STTModelAlias;
   sourceLanguage: string;
-  targetLanguage: string; // 'off' or ISO code like 'zh-TW', 'en', 'ja'
+  translateEnabled: boolean;
+  targetLanguage: string; // ISO code like 'zh-TW', 'en', 'ja'
   traditionalChinese: boolean;
   displayMode: SubtitleDisplayMode;
   subtitleLayout: SubtitleLayoutMode;
@@ -34,10 +37,12 @@ export interface ExtensionSettings {
 const INITIAL_LOCALE: UILocale = detectDefaultLocale();
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
+  serverHost: DEFAULT_SERVER_HOST,
   serverPort: DEFAULT_SERVER_PORT,
   uiLocale: INITIAL_LOCALE,
   sttModel: 'nano',
   sourceLanguage: 'en',
+  translateEnabled: true,
   targetLanguage: INITIAL_LOCALE,
   traditionalChinese: true,
   displayMode: 'bilingual',

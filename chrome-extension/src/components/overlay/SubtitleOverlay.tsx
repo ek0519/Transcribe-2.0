@@ -59,6 +59,7 @@ function hexToRgba(hex: string, alpha: number): string {
 function SubtitleRow({
   item,
   displayMode,
+  translateEnabled,
   subtitleLayout,
   fontSize,
   sourceTextColor,
@@ -71,6 +72,7 @@ function SubtitleRow({
 }: {
   item: SubtitleItem;
   displayMode: ExtensionSettings['displayMode'];
+  translateEnabled: boolean;
   subtitleLayout: ExtensionSettings['subtitleLayout'];
   fontSize: number;
   sourceTextColor: string;
@@ -82,8 +84,8 @@ function SubtitleRow({
   isHero: boolean;
 }) {
   const showSource =
-    displayMode === 'bilingual' || !item.translatedText;
-  const showTranslation = Boolean(item.translatedText);
+    !translateEnabled || displayMode === 'bilingual' || !item.translatedText;
+  const showTranslation = translateEnabled && Boolean(item.translatedText);
   const isSplit = subtitleLayout === 'split' && showSource && showTranslation;
 
   const enSize = isHero ? fontSize + 2 : Math.max(14, fontSize);
@@ -145,6 +147,7 @@ export function SubtitleOverlay({
 }: SubtitleOverlayProps) {
   const isCapturing = session.status === 'capturing' || session.status === 'starting';
   const hasContent = subtitles.finals.length > 0 || subtitles.partial !== null;
+  const effectiveLayout = settings.translateEnabled ? settings.subtitleLayout : 'stacked';
   const allItems = subtitles.partial
     ? [...subtitles.finals, subtitles.partial]
     : subtitles.finals;
@@ -430,7 +433,7 @@ export function SubtitleOverlay({
           <div class="mt-icon-seg" role="group">
             <button
               type="button"
-              class={`mt-icon-btn ${settings.subtitleLayout === 'stacked' ? 'active' : ''}`}
+              class={`mt-icon-btn ${effectiveLayout === 'stacked' ? 'active' : ''}`}
               title={t.layoutStackedTitle}
               onClick={() => onUpdateSettings({ subtitleLayout: 'stacked' })}
             >
@@ -438,9 +441,15 @@ export function SubtitleOverlay({
             </button>
             <button
               type="button"
-              class={`mt-icon-btn ${settings.subtitleLayout === 'split' ? 'active' : ''}`}
-              title={t.layoutSplitTitle}
-              onClick={() => onUpdateSettings({ subtitleLayout: 'split' })}
+              class={`mt-icon-btn ${effectiveLayout === 'split' ? 'active' : ''}`}
+              disabled={!settings.translateEnabled}
+              title={
+                settings.translateEnabled ? t.layoutSplitTitle : t.splitDisabledTitle
+              }
+              onClick={() => {
+                if (!settings.translateEnabled) return;
+                onUpdateSettings({ subtitleLayout: 'split' });
+              }}
             >
               <SplitLayoutIcon />
             </button>
@@ -519,7 +528,7 @@ export function SubtitleOverlay({
       </div>
 
       <div class="mt-body-wrap">
-        {settings.subtitleLayout === 'split' &&
+        {effectiveLayout === 'split' &&
           settings.displayMode === 'bilingual' && (
             <div class="mt-col-headers">
               <div class="mt-col-head-cell">
@@ -564,7 +573,8 @@ export function SubtitleOverlay({
               key={item.id}
               item={item}
               displayMode={settings.displayMode}
-              subtitleLayout={settings.subtitleLayout}
+              translateEnabled={settings.translateEnabled}
+              subtitleLayout={effectiveLayout}
               fontSize={settings.fontSize}
               sourceTextColor={settings.sourceTextColor}
               translatedTextColor={settings.translatedTextColor}
@@ -580,7 +590,8 @@ export function SubtitleOverlay({
               key={subtitles.partial.id}
               item={subtitles.partial}
               displayMode={settings.displayMode}
-              subtitleLayout={settings.subtitleLayout}
+              translateEnabled={settings.translateEnabled}
+              subtitleLayout={effectiveLayout}
               fontSize={settings.fontSize}
               sourceTextColor={settings.sourceTextColor}
               translatedTextColor={settings.translatedTextColor}

@@ -20,6 +20,8 @@ export default defineConfig({
       'http://localhost/*',
       'ws://127.0.0.1/*',
       'ws://localhost/*',
+      'http://*/*',
+      'ws://*/*',
     ],
     web_accessible_resources: [
       {

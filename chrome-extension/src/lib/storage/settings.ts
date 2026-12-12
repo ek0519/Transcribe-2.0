@@ -1,4 +1,5 @@
 import {
+  DEFAULT_SERVER_HOST,
   DEFAULT_SERVER_PORT,
   DEFAULT_SETTINGS,
   type ExtensionSettings,
@@ -8,6 +9,16 @@ import { detectDefaultLocale, type UILocale } from '../i18n/messages';
 import { MIN_OVERLAY_HEIGHT, MIN_OVERLAY_WIDTH } from '../subtitles/resize';
 
 const STORAGE_KEY = 'transcribe20Settings';
+
+export function sanitizeHost(host: unknown): string {
+  if (typeof host !== 'string') return DEFAULT_SERVER_HOST;
+  const cleaned = host
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/^wss?:\/\//i, '')
+    .replace(/\/.*$/, '');
+  return cleaned || DEFAULT_SERVER_HOST;
+}
 
 export function sanitizePort(port: unknown): number {
   const num = typeof port === 'number' ? port : Number(port);
@@ -49,12 +60,18 @@ export function normalizeSettings(
   raw: Partial<ExtensionSettings> | undefined | null,
 ): ExtensionSettings {
   const uiLocale = sanitizeLocale(raw?.uiLocale);
+  const inferredTranslateEnabled =
+    typeof raw?.translateEnabled === 'boolean'
+      ? raw.translateEnabled
+      : raw?.targetLanguage !== 'off';
   const merged: ExtensionSettings = {
     ...DEFAULT_SETTINGS,
     ...(raw ?? {}),
     uiLocale,
+    translateEnabled: inferredTranslateEnabled,
     targetLanguage: raw?.targetLanguage ?? uiLocale,
   };
+  merged.serverHost = sanitizeHost(merged.serverHost);
   merged.serverPort = sanitizePort(merged.serverPort);
   merged.fontSize = Math.min(36, Math.max(12, Number(merged.fontSize) || 16));
   merged.subtitleBgColor = sanitizeHexColor(
@@ -87,7 +104,9 @@ export function normalizeSettings(
 
 export function settingsToWsConfig(settings: ExtensionSettings): WSClientConfigMessage {
   const translateTo =
-    !settings.targetLanguage || settings.targetLanguage === 'off'
+    !settings.translateEnabled ||
+    !settings.targetLanguage ||
+    settings.targetLanguage === 'off'
       ? null
       : settings.targetLanguage;
 

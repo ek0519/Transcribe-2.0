@@ -12,6 +12,8 @@ from app.routers import jobs, system, ws
 from app.services.download_service import DownloadService
 from app.services.job_service import JobService
 from app.services.model_service import ModelService
+from app.services.obs_stream_service import ObsStreamService
+from app.services.subtitle_broadcaster import SubtitleBroadcaster
 from app.services.transcript_service import TranscriptService
 from app.services.translation_service import TranslationService
 
@@ -25,6 +27,10 @@ async def lifespan(app: FastAPI):
     model_service = ModelService()
     transcript_service = TranscriptService()
     translation_service = TranslationService()
+    subtitle_broadcaster = SubtitleBroadcaster()
+    obs_stream_service = ObsStreamService(
+        model_service, transcript_service, translation_service, subtitle_broadcaster
+    )
     job_service = JobService(
         download_service, model_service, transcript_service, translation_service
     )
@@ -37,11 +43,14 @@ async def lifespan(app: FastAPI):
     app.state.model_service = model_service
     app.state.transcript_service = transcript_service
     app.state.translation_service = translation_service
+    app.state.subtitle_broadcaster = subtitle_broadcaster
+    app.state.obs_stream_service = obs_stream_service
     app.state.job_service = job_service
     try:
         async with mcp_app.lifespan(app):
             yield
     finally:
+        obs_stream_service.stop()
         job_service.shutdown()
 
 
@@ -62,6 +71,16 @@ app.mount("/mcp", mcp_app)
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/obs", include_in_schema=False)
+def obs_overlay() -> FileResponse:
+    return FileResponse(STATIC_DIR / "obs.html")
+
+
+@app.get("/subtitles", include_in_schema=False)
+def subtitles_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "subtitles.html")
 
 
 @app.get("/docs", include_in_schema=False)

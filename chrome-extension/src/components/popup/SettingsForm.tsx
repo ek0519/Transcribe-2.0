@@ -1,6 +1,8 @@
 import { useState } from 'preact/hooks';
 import { getMessages } from '../../lib/i18n/messages';
+import { sanitizeHost } from '../../lib/storage/settings';
 import {
+  DEFAULT_SERVER_HOST,
   DEFAULT_SERVER_PORT,
   DEFAULT_SETTINGS,
   type ExtensionSettings,
@@ -50,18 +52,23 @@ export function SettingsForm({
   onChange,
   onRetryConnection,
 }: SettingsFormProps) {
+  const [hostDraft, setHostDraft] = useState(
+    settings.serverHost || DEFAULT_SERVER_HOST,
+  );
   const [portDraft, setPortDraft] = useState(String(settings.serverPort));
   const t = getMessages(settings.uiLocale);
 
-  const applyPort = () => {
+  const applyServerConnection = () => {
+    const validHost = sanitizeHost(hostDraft);
     const parsed = Number(portDraft.trim());
-    const valid =
+    const validPort =
       Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535
         ? parsed
         : DEFAULT_SERVER_PORT;
-    setPortDraft(String(valid));
-    if (valid !== settings.serverPort) {
-      onChange({ serverPort: valid });
+    setHostDraft(validHost);
+    setPortDraft(String(validPort));
+    if (validHost !== settings.serverHost || validPort !== settings.serverPort) {
+      onChange({ serverHost: validHost, serverPort: validPort });
       setTimeout(onRetryConnection, 50);
     }
   };
@@ -85,22 +92,52 @@ export function SettingsForm({
           </select>
         </label>
 
-        <label class="field">
-          <span class="field-label">{t.targetLanguage}</span>
-          <select
-            value={settings.targetLanguage}
-            onChange={(e) =>
-              onChange({ targetLanguage: (e.target as HTMLSelectElement).value })
-            }
+        <div class="switch-row">
+          <div class="switch-meta">
+            <span class="switch-title">{t.translateSwitchTitle}</span>
+            <span class="switch-sub">
+              {settings.translateEnabled ? t.translateSwitchSubOn : t.translateSwitchSubOff}
+            </span>
+          </div>
+          <button
+            type="button"
+            class="switch-btn"
+            role="switch"
+            aria-checked={settings.translateEnabled}
+            onClick={() => {
+              const nextEnabled = !settings.translateEnabled;
+              onChange({
+                translateEnabled: nextEnabled,
+                sttModel: nextEnabled ? 'nano' : '2b',
+                ...(nextEnabled && settings.targetLanguage === 'off'
+                  ? { targetLanguage: settings.uiLocale }
+                  : {}),
+              });
+            }}
           >
-            <option value="off">{t.targetOff}</option>
-            {TARGET_LANGUAGES.map((lang) => (
-              <option key={lang.value} value={lang.value}>
-                {lang.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            <span class="switch-thumb" />
+          </button>
+        </div>
+
+        {settings.translateEnabled ? (
+          <label class="field">
+            <span class="field-label">{t.targetLanguage}</span>
+            <select
+              value={settings.targetLanguage}
+              onChange={(e) =>
+                onChange({ targetLanguage: (e.target as HTMLSelectElement).value })
+              }
+            >
+              {TARGET_LANGUAGES.map((lang) => (
+                <option key={lang.value} value={lang.value}>
+                  {lang.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <div class="asr-only-badge">{t.asrOnlyBadge}</div>
+        )}
 
         <label class="field">
           <span class="field-label">{t.asrModel}</span>
@@ -296,6 +333,19 @@ export function SettingsForm({
         </label>
 
         <label class="field port-field">
+          <span class="field-label">{t.serverHost}</span>
+          <input
+            type="text"
+            placeholder={DEFAULT_SERVER_HOST}
+            value={hostDraft}
+            onInput={(e) => setHostDraft((e.target as HTMLInputElement).value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') applyServerConnection();
+            }}
+          />
+        </label>
+
+        <label class="field port-field">
           <span class="field-label">{t.serverPort}</span>
           <div class="port-input-group">
             <input
@@ -305,10 +355,14 @@ export function SettingsForm({
               value={portDraft}
               onInput={(e) => setPortDraft((e.target as HTMLInputElement).value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') applyPort();
+                if (e.key === 'Enter') applyServerConnection();
               }}
             />
-            <button type="button" class="btn btn-sm btn-secondary" onClick={applyPort}>
+            <button
+              type="button"
+              class="btn btn-sm btn-secondary"
+              onClick={applyServerConnection}
+            >
               {t.apply}
             </button>
           </div>

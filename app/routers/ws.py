@@ -38,6 +38,7 @@ async def ws_transcribe(
     model_service = websocket.app.state.model_service
     transcript_service = websocket.app.state.transcript_service
     translation_service = websocket.app.state.translation_service
+    broadcaster = getattr(websocket.app.state, "subtitle_broadcaster", None)
 
     active_model = model
     active_lang = language
@@ -123,6 +124,8 @@ async def ws_transcribe(
             payload["translated_text"] = tr["text"]
             payload["translate_time_s"] = tr["translate_time_s"]
         await websocket.send_json(payload)
+        if broadcaster is not None:
+            await broadcaster.broadcast(payload)
 
     try:
         while True:
@@ -167,6 +170,8 @@ async def ws_transcribe(
                     reset_buffer()
                 elif cmd == "clear":
                     reset_buffer()
+                    if broadcaster is not None:
+                        await broadcaster.broadcast({"type": "clear"})
                 continue
 
             raw_bytes = message.get("bytes")
@@ -217,3 +222,21 @@ async def ws_transcribe(
                 await run_inference("partial")
     except WebSocketDisconnect:
         pass
+
+
+@router.websocket("/ws/subtitles")
+async def ws_subtitles(websocket: WebSocket) -> None:
+    """Read-only WebSocket stream broadcasting live subtitles to OBS/overlay viewers."""
+    await websocket.accept()
+    broadcaster = websocket.app.state.subtitle_broadcaster
+    await broadcaster.subscribe(websocket)
+    await websocket.send_json({"type": "ready"})
+    try:
+        while True:
+            msg = await websocket.receive()
+            if msg["type"] == "websocket.disconnect":
+                break
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await broadcaster.unsubscribe(websocket)

@@ -171,7 +171,7 @@ async function startTabCapture(tabId: number, tabTitle: string): Promise<void> {
     const response = (await chrome.runtime.sendMessage({
       type: 'OFFSCREEN_START_CAPTURE',
       streamId,
-      wsUrl: buildWsTranscribeUrl(settings.serverPort),
+      wsUrl: buildWsTranscribeUrl(settings.serverPort, settings.serverHost),
       config: settingsToWsConfig(settings),
     } satisfies RuntimeMessage)) as { ok: boolean; error?: string } | undefined;
 
