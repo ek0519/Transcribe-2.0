@@ -5,6 +5,8 @@ export const DEFAULT_SERVER_PORT = 8000;
 
 export type STTModelAlias = 'nano' | '2b' | 'nano-8bit' | '2b-8bit';
 
+export type TranslateModelAlias = '0.8b' | '2b' | '8b';
+
 export type SubtitleDisplayMode = 'bilingual' | 'translated-only';
 
 export type SubtitleLayoutMode = 'stacked' | 'split';
@@ -16,6 +18,7 @@ export interface ExtensionSettings {
   serverPort: number;
   uiLocale: UILocale;
   sttModel: STTModelAlias;
+  translateModel: TranslateModelAlias;
   sourceLanguage: string;
   translateEnabled: boolean;
   targetLanguage: string; // ISO code like 'zh-TW', 'en', 'ja'
@@ -41,6 +44,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   serverPort: DEFAULT_SERVER_PORT,
   uiLocale: INITIAL_LOCALE,
   sttModel: 'nano',
+  translateModel: '0.8b',
   sourceLanguage: 'en',
   translateEnabled: true,
   targetLanguage: INITIAL_LOCALE,
@@ -67,6 +71,7 @@ export interface WSClientConfigMessage {
   language: string;
   traditional_chinese: boolean;
   translate_to: string | null;
+  translate_model?: string;
   vad_silence_s?: number;
   vad_max_s?: number;
   vad_rms_threshold?: number;
@@ -91,6 +96,7 @@ export interface WSServerReadyMessage {
   language: string;
   traditional_chinese: boolean;
   translate_to: string | null;
+  translate_model?: string;
   load_time_s: number;
 }
 

@@ -28,6 +28,7 @@ async def ws_transcribe(
     language: str = "zh",
     traditional_chinese: bool = True,
     translate_to: str | None = None,
+    translate_model: str | None = None,
     vad_silence_s: float | None = None,
     vad_max_s: float | None = None,
     vad_rms_threshold: float | None = None,
@@ -44,6 +45,7 @@ async def ws_transcribe(
     active_lang = language
     active_tc = traditional_chinese
     active_translate_to = translate_to or None
+    active_translate_model = translate_model or None
     active_silence_s = (
         _clamp(vad_silence_s, 0.2, 3.0)
         if vad_silence_s is not None
@@ -68,6 +70,9 @@ async def ws_transcribe(
             "language": active_lang,
             "traditional_chinese": active_tc,
             "translate_to": active_translate_to,
+            "translate_model": translation_service.resolve_model_id(active_translate_model)
+            if active_translate_model
+            else translation_service.model_id,
             "vad_silence_s": active_silence_s,
             "vad_max_s": active_max_s,
             "vad_rms_threshold": active_rms_threshold,
@@ -119,6 +124,7 @@ async def ws_transcribe(
                 text,
                 active_translate_to,
                 active_lang,
+                active_translate_model,
             )
             payload["translate_to"] = active_translate_to
             payload["translated_text"] = tr["text"]
@@ -142,6 +148,8 @@ async def ws_transcribe(
                     active_tc = bool(data.get("traditional_chinese", active_tc))
                     if "translate_to" in data:
                         active_translate_to = data.get("translate_to") or None
+                    if "translate_model" in data:
+                        active_translate_model = data.get("translate_model") or None
                     if data.get("vad_silence_s") is not None:
                         active_silence_s = _clamp(data["vad_silence_s"], 0.2, 3.0)
                     if data.get("vad_max_s") is not None:
@@ -158,6 +166,9 @@ async def ws_transcribe(
                             "language": active_lang,
                             "traditional_chinese": active_tc,
                             "translate_to": active_translate_to,
+                            "translate_model": translation_service.resolve_model_id(active_translate_model)
+                            if active_translate_model
+                            else translation_service.model_id,
                             "vad_silence_s": active_silence_s,
                             "vad_max_s": active_max_s,
                             "vad_rms_threshold": active_rms_threshold,

@@ -15,7 +15,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from app.config import MODEL_ALIASES
+from app.config import DEFAULT_TRANSLATE_MODEL, MODEL_ALIASES, TRANSLATE_MODEL_ALIASES
 from app.main import app
 from app.mcp.server import mcp
 from app.services.job_service import JobService
@@ -91,6 +91,23 @@ class StubModelService:
         }
 
 
+class StubTranslationService:
+    """Stub for TranslationService avoiding real MLX LLM loads."""
+
+    def __init__(self) -> None:
+        self.model_id = DEFAULT_TRANSLATE_MODEL
+
+    @staticmethod
+    def resolve_model_id(model: str | None) -> str:
+        if not model:
+            return DEFAULT_TRANSLATE_MODEL
+        return TRANSLATE_MODEL_ALIASES.get(model.lower(), model)
+
+    def switch_model(self, model: str) -> tuple[str, float]:
+        self.model_id = self.resolve_model_id(model)
+        return self.model_id, 0.01
+
+
 @pytest.fixture()
 def client(tmp_path: Path):
     """Provide a FastAPI TestClient wired with isolated stub services."""
@@ -101,6 +118,7 @@ def client(tmp_path: Path):
 
     stub_download = StubDownloadService(downloads_dir)
     stub_model = StubModelService()
+    stub_translation = StubTranslationService()
     transcript_service = TranscriptService(output_dir=outputs_dir)
     job_service = JobService(
         download_service=stub_download,  # type: ignore[arg-type]
@@ -112,6 +130,7 @@ def client(tmp_path: Path):
     with TestClient(app) as test_client:
         app.state.download_service = stub_download
         app.state.model_service = stub_model
+        app.state.translation_service = stub_translation
         app.state.transcript_service = transcript_service
         app.state.job_service = job_service
         try:
@@ -127,6 +146,16 @@ def test_health_endpoint(client: TestClient) -> None:
     assert body["status"] == "ok"
     assert "2b" in body["available_aliases"]
     assert "nano" in body["available_aliases"]
+    assert body["active_translate_model"] == DEFAULT_TRANSLATE_MODEL
+    assert set(body["available_translate_aliases"].keys()) >= {"0.8b", "2b", "8b"}
+
+
+def test_switch_translate_model_endpoint(client: TestClient) -> None:
+    for alias in ("2b", "8b", "0.8b"):
+        resp = client.post("/api/v1/models/translate/switch", json={"model": alias})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["active_model"] == TRANSLATE_MODEL_ALIASES[alias]
 
 
 @pytest.mark.parametrize("path", ["/obs", "/subtitles"])
@@ -215,6 +244,7 @@ def test_fastmcp_tool_parity() -> None:
         "get_youtube_info",
         "list_models",
         "switch_model",
+        "switch_translate_model",
         "transcribe_youtube",
         "transcribe_file_srt",
         "transcribe_file",

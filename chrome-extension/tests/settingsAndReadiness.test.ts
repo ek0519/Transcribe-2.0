@@ -46,10 +46,15 @@ describe('settings helpers', () => {
       language: 'en',
       traditional_chinese: true,
       translate_to: 'zh-TW',
+      translate_model: '0.8b',
       vad_silence_s: 0.75,
       vad_max_s: 15,
       vad_rms_threshold: 0.012,
     });
+
+    expect(
+      settingsToWsConfig({ ...DEFAULT_SETTINGS, translateModel: '8b' }).translate_model,
+    ).toBe('8b');
 
     expect(
       settingsToWsConfig({ ...DEFAULT_SETTINGS, targetLanguage: 'off' }).translate_to,

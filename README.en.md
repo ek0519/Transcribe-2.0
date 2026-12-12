@@ -4,6 +4,16 @@
 
 Local real-time speech-to-text and bilingual subtitle system for **Apple Silicon (MLX)**, featuring a **FastAPI backend** and a **Chrome Extension (Side Panel + live tab subtitles)**.
 
+### Core Models (Local Apple Silicon MLX Inference)
+
+| Role | Model | Usage |
+| :--- | :--- | :--- |
+| **ASR (High Accuracy)** | [`mlx-community/cohere-transcribe-2.0-bf16`](https://huggingface.co/mlx-community/cohere-transcribe-2.0-bf16) | 2B model; default for batch transcription, media-to-`.srt`, and OBS ASR-only mode |
+| **ASR (Low Latency)** | [`mlx-community/cohere-transcribe-2.0-nano-bf16`](https://huggingface.co/mlx-community/cohere-transcribe-2.0-nano-bf16) | Fast lightweight model; default for Chrome Extension and live subtitles with translation |
+| **Real-Time Translation (Default)** | [`pfnet/plamo-3-translate-0.8b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-0.8b-MLX-4bit) | 0.8B 4-bit MLX translation model; default for low-latency bilingual subtitles |
+| **Real-Time Translation (Optional)** | [`pfnet/plamo-3-translate-2b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-2b-MLX-4bit) / [`8b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-8b-MLX-4bit) | 2B (balanced) / 8B (high quality) 4-bit MLX models, selectable in Extension, Web UI, REST & MCP |
+| **Voice Activity Detection** | `Silero VAD` | Speech endpointing for real-time streaming and `.srt` timestamp segmentation |
+
 > [!TIP]
 > **New to GitHub? Copy & paste this prompt to your AI coding assistant (e.g. Antigravity, Cursor, Claude Code):**
 > ```text

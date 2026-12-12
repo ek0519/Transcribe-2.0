@@ -78,3 +78,5 @@ class HealthResponse(BaseModel):
     status: str
     active_model: str | None
     available_aliases: dict[str, str]
+    active_translate_model: str | None = None
+    available_translate_aliases: dict[str, str] = Field(default_factory=dict)

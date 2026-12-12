@@ -6,7 +6,13 @@ from typing import Any
 
 from fastmcp import FastMCP
 
-from app.config import DEFAULT_LANGUAGE, DEFAULT_MODEL, MODEL_ALIASES
+from app.config import (
+    DEFAULT_LANGUAGE,
+    DEFAULT_MODEL,
+    DEFAULT_TRANSLATE_MODEL_ALIAS,
+    MODEL_ALIASES,
+    TRANSLATE_MODEL_ALIASES,
+)
 from app.services.download_service import DownloadService
 from app.services.model_service import ModelService
 from app.services.transcript_service import TranscriptService
@@ -64,20 +70,33 @@ async def get_youtube_info(url: str) -> dict[str, str | None]:
 
 @mcp.tool()
 async def list_models() -> dict[str, Any]:
-    """List available MLX ASR model aliases and the currently loaded model."""
+    """List available MLX ASR and translation model aliases and currently loaded models."""
     _, model_svc, _, translation_svc = _get_services()
     return {
         "active_asr_model": model_svc.active_model_id,
         "available_asr_aliases": MODEL_ALIASES,
         "translation_model": translation_svc.model_id,
+        "available_translate_aliases": TRANSLATE_MODEL_ALIASES,
     }
 
 
 @mcp.tool()
 async def switch_model(model: str = DEFAULT_MODEL) -> dict[str, Any]:
-    """Load or switch the active MLX ASR model (e.g. '2b', 'nano', '2b-8bit', 'nano-8bit')."""
+    """Load or switch the active MLX ASR model (e.g. '2b', 'nano')."""
     _, model_svc, _, _ = _get_services()
     active_model, load_time = await asyncio.to_thread(model_svc.switch_model, model)
+    return {"active_model": active_model, "load_time_s": load_time}
+
+
+@mcp.tool()
+async def switch_translate_model(
+    model: str = DEFAULT_TRANSLATE_MODEL_ALIAS,
+) -> dict[str, Any]:
+    """Load or switch the active PLaMo 3 Translate MLX model ('0.8b', '2b', '8b')."""
+    _, _, _, translation_svc = _get_services()
+    active_model, load_time = await asyncio.to_thread(
+        translation_svc.switch_model, model
+    )
     return {"active_model": active_model, "load_time_s": load_time}
 
 
@@ -273,11 +292,12 @@ async def translate_text(
     text: str,
     target_lang: str,
     source_lang: str | None = None,
+    model: str | None = None,
 ) -> dict[str, Any]:
-    """Translate text to target_lang using PLaMo 3 Translate MLX."""
+    """Translate text to target_lang using PLaMo 3 Translate MLX ('0.8b', '2b', '8b')."""
     _, _, _, translation_svc = _get_services()
     return await asyncio.to_thread(
-        translation_svc.translate, text, target_lang, source_lang
+        translation_svc.translate, text, target_lang, source_lang, model
     )
 
 

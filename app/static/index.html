@@ -264,6 +264,15 @@
           </select>
         </label>
 
+        <label class="field">
+          翻譯模型
+          <select id="translateModelSelect">
+            <option value="0.8b" selected>PLaMo 3 0.8B MLX (預設)</option>
+            <option value="2b">PLaMo 3 2B MLX</option>
+            <option value="8b">PLaMo 3 8B MLX</option>
+          </select>
+        </label>
+
         <div class="spacer"></div>
         <button id="copyBtn" class="secondary">複製全文</button>
         <button id="clearBtn" class="secondary">清除</button>
@@ -288,6 +297,7 @@
     const modelSelect = document.getElementById("modelSelect");
     const langSelect = document.getElementById("langSelect");
     const translateSelect = document.getElementById("translateSelect");
+    const translateModelSelect = document.getElementById("translateModelSelect");
     const copyBtn = document.getElementById("copyBtn");
     const clearBtn = document.getElementById("clearBtn");
     const statusDot = document.getElementById("statusDot");
@@ -371,11 +381,13 @@
       const model = modelSelect.value;
       const language = langSelect.value;
       const translateTo = translateSelect.value;
+      const translateModel = translateModelSelect.value;
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const params = new URLSearchParams({
         model,
         language,
         traditional_chinese: "true",
+        translate_model: translateModel,
       });
       if (translateTo) params.set("translate_to", translateTo);
       const wsUrl = `${proto}//${location.host}/api/v1/ws/transcribe?${params.toString()}`;
@@ -501,12 +513,14 @@
           language: langSelect.value,
           traditional_chinese: true,
           translate_to: translateSelect.value || null,
+          translate_model: translateModelSelect.value,
         }));
       }
     }
     modelSelect.addEventListener("change", pushConfig);
     langSelect.addEventListener("change", pushConfig);
     translateSelect.addEventListener("change", pushConfig);
+    translateModelSelect.addEventListener("change", pushConfig);
 
     clearBtn.addEventListener("click", () => {
       segmentsEl.innerHTML = "";

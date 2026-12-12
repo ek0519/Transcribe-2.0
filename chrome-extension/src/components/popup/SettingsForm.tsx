@@ -8,6 +8,7 @@ import {
   type ExtensionSettings,
   type STTModelAlias,
   type SubtitleDisplayMode,
+  type TranslateModelAlias,
 } from '../../types/protocol';
 
 interface SettingsFormProps {
@@ -120,21 +121,40 @@ export function SettingsForm({
         </div>
 
         {settings.translateEnabled ? (
-          <label class="field">
-            <span class="field-label">{t.targetLanguage}</span>
-            <select
-              value={settings.targetLanguage}
-              onChange={(e) =>
-                onChange({ targetLanguage: (e.target as HTMLSelectElement).value })
-              }
-            >
-              {TARGET_LANGUAGES.map((lang) => (
-                <option key={lang.value} value={lang.value}>
-                  {lang.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <>
+            <label class="field">
+              <span class="field-label">{t.targetLanguage}</span>
+              <select
+                value={settings.targetLanguage}
+                onChange={(e) =>
+                  onChange({ targetLanguage: (e.target as HTMLSelectElement).value })
+                }
+              >
+                {TARGET_LANGUAGES.map((lang) => (
+                  <option key={lang.value} value={lang.value}>
+                    {lang.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label class="field">
+              <span class="field-label">{t.translateModel}</span>
+              <select
+                value={settings.translateModel}
+                onChange={(e) =>
+                  onChange({
+                    translateModel: (e.target as HTMLSelectElement)
+                      .value as TranslateModelAlias,
+                  })
+                }
+              >
+                <option value="0.8b">{t.translateModel08B}</option>
+                <option value="2b">{t.translateModel2B}</option>
+                <option value="8b">{t.translateModel8B}</option>
+              </select>
+            </label>
+          </>
         ) : (
           <div class="asr-only-badge">{t.asrOnlyBadge}</div>
         )}

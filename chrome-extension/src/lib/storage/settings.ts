@@ -73,6 +73,10 @@ export function normalizeSettings(
   };
   merged.serverHost = sanitizeHost(merged.serverHost);
   merged.serverPort = sanitizePort(merged.serverPort);
+  merged.translateModel =
+    merged.translateModel === '2b' || merged.translateModel === '8b'
+      ? merged.translateModel
+      : '0.8b';
   merged.fontSize = Math.min(36, Math.max(12, Number(merged.fontSize) || 16));
   merged.subtitleBgColor = sanitizeHexColor(
     merged.subtitleBgColor,
@@ -116,6 +120,7 @@ export function settingsToWsConfig(settings: ExtensionSettings): WSClientConfigM
     language: settings.sourceLanguage,
     traditional_chinese: settings.traditionalChinese,
     translate_to: translateTo,
+    translate_model: settings.translateModel,
     vad_silence_s: settings.vadSilenceSeconds,
     vad_max_s: settings.vadMaxSeconds,
     vad_rms_threshold: settings.vadRmsThreshold,

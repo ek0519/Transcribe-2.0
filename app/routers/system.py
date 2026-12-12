@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from app.config import MODEL_ALIASES
+from app.config import MODEL_ALIASES, TRANSLATE_MODEL_ALIASES
 from app.schemas import (
     HealthResponse,
     ModelSwitchRequest,
@@ -21,10 +21,13 @@ router = APIRouter(prefix="/api/v1", tags=["system"])
 @router.get("/health", response_model=HealthResponse)
 def health(request: Request) -> HealthResponse:
     model_service = request.app.state.model_service
+    translation_service = getattr(request.app.state, "translation_service", None)
     return HealthResponse(
         status="ok",
         active_model=model_service.active_model_id,
         available_aliases=MODEL_ALIASES,
+        active_translate_model=translation_service.model_id if translation_service else None,
+        available_translate_aliases=TRANSLATE_MODEL_ALIASES,
     )
 
 
@@ -33,6 +36,18 @@ def switch_model(req: ModelSwitchRequest, request: Request) -> ModelSwitchRespon
     model_service = request.app.state.model_service
     try:
         active_model, load_time = model_service.switch_model(req.model)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return ModelSwitchResponse(active_model=active_model, load_time_s=load_time)
+
+
+@router.post("/models/translate/switch", response_model=ModelSwitchResponse)
+def switch_translate_model(
+    req: ModelSwitchRequest, request: Request
+) -> ModelSwitchResponse:
+    translation_service = request.app.state.translation_service
+    try:
+        active_model, load_time = translation_service.switch_model(req.model)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     return ModelSwitchResponse(active_model=active_model, load_time_s=load_time)

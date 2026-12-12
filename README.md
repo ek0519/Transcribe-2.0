@@ -4,6 +4,16 @@
 
 基於 **Apple Silicon MLX** 的本地即時語音辨識與雙語字幕系統，包含 **FastAPI 後端服務** 與 **Chrome Extension（即時分頁雙語字幕）**。
 
+### 主要使用模型（Apple Silicon MLX 本地推論）
+
+| 用途 | 模型 | 說明 |
+| :--- | :--- | :--- |
+| **語音辨識（高精準）** | [`mlx-community/cohere-transcribe-2.0-bf16`](https://huggingface.co/mlx-community/cohere-transcribe-2.0-bf16) | 2B 參數，預設用於批次轉錄、影音轉 `.srt` 與 OBS 純字幕模式 |
+| **語音辨識（低延遲）** | [`mlx-community/cohere-transcribe-2.0-nano-bf16`](https://huggingface.co/mlx-community/cohere-transcribe-2.0-nano-bf16) | 輕量高速版，預設用於 Chrome 擴充功能與開啟翻譯時的即時字幕 |
+| **即時雙語翻譯（預設）** | [`pfnet/plamo-3-translate-0.8b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-0.8b-MLX-4bit) | 0.8B 4-bit MLX 翻譯模型，預設用於低延遲多語系即時互譯 |
+| **即時雙語翻譯（選用）** | [`pfnet/plamo-3-translate-2b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-2b-MLX-4bit) / [`8b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-8b-MLX-4bit) | 2B（平衡）／8B（高品質）4-bit MLX 翻譯模型，可於擴充功能、Web UI、REST/MCP 切換 |
+| **語音切段（VAD）** | `Silero VAD` | 語音活動偵測，負責即時收音斷句與 `.srt` 時間軸切分 |
+
 > [!TIP]
 > **不會用 GitHub？直接複製下面這段給你的 AI 助手（如 Antigravity、Cursor、Claude Code）即可自動安裝：**
 > ```text
