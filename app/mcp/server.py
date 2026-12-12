@@ -107,6 +107,7 @@ async def transcribe_youtube(
     language: str = DEFAULT_LANGUAGE,
     traditional_chinese: bool = True,
     translate_to: str | None = None,
+    translate_model: str | None = None,
 ) -> dict[str, Any]:
     """Download YouTube audio as 16kHz WAV, transcribe with MLX, and optionally translate."""
     download_svc, model_svc, transcript_svc, translation_svc = _get_services()
@@ -131,6 +132,7 @@ async def transcribe_youtube(
             payload["text"],
             translate_to,
             language,
+            translate_model,
         )
         payload["translate_to"] = translate_to
         payload["translated_text"] = tr["text"]
@@ -228,6 +230,7 @@ async def transcribe_file(
     language: str = DEFAULT_LANGUAGE,
     traditional_chinese: bool = True,
     translate_to: str | None = None,
+    translate_model: str | None = None,
 ) -> dict[str, Any]:
     """Transcribe a local audio/video file with MLX and optionally translate."""
     download_svc, model_svc, transcript_svc, translation_svc = _get_services()
@@ -260,6 +263,7 @@ async def transcribe_file(
             payload["text"],
             translate_to,
             language,
+            translate_model,
         )
         payload["translate_to"] = translate_to
         payload["translated_text"] = tr["text"]

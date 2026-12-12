@@ -298,6 +298,7 @@ class TestObsStreamService:
             "language": "zh",
             "traditional_chinese": True,
             "translate_to": None,
+            "translate_model": None,
             "chunks_received": 0,
             "last_rms": 0.0,
             "last_error": None,
@@ -311,24 +312,28 @@ class TestObsStreamService:
             language="en",
             traditional_chinese=False,
             translate_to="zh-TW",
+            translate_model="2b",
         )
         assert status["running"] is False
         assert status["model"] == "nano"
         assert status["language"] == "en"
         assert status["traditional_chinese"] is False
         assert status["translate_to"] == "zh-TW"
+        assert status["translate_model"] == "2b"
 
         # Partial update preserves untouched fields
         status = svc.update_config(model="2b")
         assert status["model"] == "2b"
         assert status["language"] == "en"
         assert status["translate_to"] == "zh-TW"
+        assert status["translate_model"] == "2b"
 
         # clear_translate clears translate_to even if translate_to is passed
         status = svc.update_config(translate_to="ja", clear_translate=True)
         assert status["translate_to"] is None
 
-        # Empty string translate_to normalizes to None
-        svc.update_config(translate_to="ja")
-        status = svc.update_config(translate_to="")
+        # Empty string translate_to and translate_model normalize to None
+        svc.update_config(translate_to="ja", translate_model="8b")
+        status = svc.update_config(translate_to="", translate_model="")
         assert status["translate_to"] is None
+        assert status["translate_model"] is None

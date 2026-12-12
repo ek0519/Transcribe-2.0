@@ -125,6 +125,7 @@ class JobService:
         max_tokens: int,
         traditional_chinese: bool,
         translate_to: str | None = None,
+        translate_model: str | None = None,
     ) -> JobResponse:
         job_id = uuid.uuid4().hex[:12]
         now = _now()
@@ -156,6 +157,7 @@ class JobService:
             max_tokens,
             traditional_chinese,
             translate_to,
+            translate_model,
         )
         return job
 
@@ -182,6 +184,7 @@ class JobService:
                     payload["text"],
                     target_lang=req.translate_to,
                     source_lang=req.language,
+                    model=req.translate_model,
                 )
                 payload["translate_to"] = req.translate_to
                 payload["translated_text"] = tr["text"]
@@ -221,6 +224,7 @@ class JobService:
         max_tokens: int,
         traditional_chinese: bool,
         translate_to: str | None = None,
+        translate_model: str | None = None,
     ) -> None:
         try:
             self._update_job(job_id, status=JobStatus.downloading)
@@ -249,6 +253,7 @@ class JobService:
                     payload["text"],
                     target_lang=translate_to,
                     source_lang=language,
+                    model=translate_model,
                 )
                 payload["translate_to"] = translate_to
                 payload["translated_text"] = tr["text"]

@@ -69,6 +69,7 @@ class ObsStreamStartRequest(BaseModel):
     language: str = "zh"
     traditional_chinese: bool = True
     translate_to: str | None = None
+    translate_model: str | None = None
 
 
 class ObsStreamConfigRequest(BaseModel):
@@ -76,6 +77,7 @@ class ObsStreamConfigRequest(BaseModel):
     language: str | None = None
     traditional_chinese: bool | None = None
     translate_to: str | None = None
+    translate_model: str | None = None
 
 
 @router.get("/obs/stream/status")
@@ -97,6 +99,7 @@ async def obs_stream_start(
             language=req.language,
             traditional_chinese=req.traditional_chinese,
             translate_to=req.translate_to,
+            translate_model=req.translate_model,
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"無法啟動 OBS 串流接收: {exc}") from exc
@@ -113,6 +116,7 @@ def obs_stream_config(
         traditional_chinese=req.traditional_chinese,
         translate_to=req.translate_to,
         clear_translate=req.translate_to is None,
+        translate_model=req.translate_model,
     )
 
 

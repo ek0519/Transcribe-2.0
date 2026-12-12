@@ -53,6 +53,7 @@ class ObsStreamService:
         self._language = "zh"
         self._traditional_chinese = True
         self._translate_to: str | None = None
+        self._translate_model: str | None = None
         self._last_error: str | None = None
         self._chunks_received = 0
         self._last_rms = 0.0
@@ -66,6 +67,7 @@ class ObsStreamService:
                 "language": self._language,
                 "traditional_chinese": self._traditional_chinese,
                 "translate_to": self._translate_to,
+                "translate_model": self._translate_model,
                 "chunks_received": self._chunks_received,
                 "last_rms": round(self._last_rms, 4),
                 "last_error": self._last_error,
@@ -78,6 +80,7 @@ class ObsStreamService:
         traditional_chinese: bool | None = None,
         translate_to: str | None = None,
         clear_translate: bool = False,
+        translate_model: str | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             if model is not None:
@@ -90,6 +93,8 @@ class ObsStreamService:
                 self._translate_to = None
             elif translate_to is not None:
                 self._translate_to = translate_to or None
+            if translate_model is not None:
+                self._translate_model = translate_model or None
         return self.status()
 
     def start(
@@ -100,6 +105,7 @@ class ObsStreamService:
         language: str = "zh",
         traditional_chinese: bool = True,
         translate_to: str | None = None,
+        translate_model: str | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             if self._running:
@@ -107,6 +113,7 @@ class ObsStreamService:
                 self._language = language
                 self._traditional_chinese = traditional_chinese
                 self._translate_to = translate_to or None
+                self._translate_model = translate_model or None
                 return {
                     "running": True,
                     "udp_url": self._udp_url,
@@ -114,6 +121,7 @@ class ObsStreamService:
                     "language": self._language,
                     "traditional_chinese": self._traditional_chinese,
                     "translate_to": self._translate_to,
+                    "translate_model": self._translate_model,
                     "last_error": self._last_error,
                 }
 
@@ -123,6 +131,7 @@ class ObsStreamService:
             self._language = language
             self._traditional_chinese = traditional_chinese
             self._translate_to = translate_to or None
+            self._translate_model = translate_model or None
             self._last_error = None
             self._chunks_received = 0
             self._last_rms = 0.0
@@ -174,6 +183,7 @@ class ObsStreamService:
                 "language": self._language,
                 "traditional_chinese": self._traditional_chinese,
                 "translate_to": self._translate_to,
+                "translate_model": self._translate_model,
                 "last_error": None,
             }
 
@@ -231,6 +241,7 @@ class ObsStreamService:
                 active_lang = self._language
                 active_tc = self._traditional_chinese
                 active_translate_to = self._translate_to
+                active_translate_model = self._translate_model
 
             audio = np.concatenate(utterance_chunks)
             res = self._model_service.transcribe_array(
@@ -250,7 +261,7 @@ class ObsStreamService:
             }
             if msg_type == "final" and active_translate_to:
                 tr = self._translation_service.translate(
-                    text, active_translate_to, active_lang
+                    text, active_translate_to, active_lang, active_translate_model
                 )
                 payload["translate_to"] = active_translate_to
                 payload["translated_text"] = tr["text"]

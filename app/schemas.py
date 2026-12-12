@@ -38,6 +38,10 @@ class YouTubeJobRequest(BaseModel):
         None,
         description="Optional target translation language (e.g. zh-TW, en, ja, ko; null to skip)",
     )
+    translate_model: str | None = Field(
+        None,
+        description="Optional translation model alias ('0.8b', '2b', '8b') or HF repo ID",
+    )
 
 
 class JobResponse(BaseModel):

@@ -158,6 +158,18 @@ def test_switch_translate_model_endpoint(client: TestClient) -> None:
         assert body["active_model"] == TRANSLATE_MODEL_ALIASES[alias]
 
 
+def test_obs_stream_config_accepts_translate_model(client: TestClient) -> None:
+    for alias in ("2b", "8b"):
+        resp = client.post(
+            "/api/v1/obs/stream/config",
+            json={"translate_to": "zh-TW", "translate_model": alias},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["translate_to"] == "zh-TW"
+        assert body["translate_model"] == alias
+
+
 @pytest.mark.parametrize("path", ["/obs", "/subtitles"])
 def test_static_html_pages(client: TestClient, path: str) -> None:
     resp = client.get(path)
