@@ -87,13 +87,43 @@ pnpm build
 
 ---
 
+## 4. YouTube 轉 `.srt` 字幕檔（單一語言＋時間軸）
+
+透過 `POST /api/v1/jobs/youtube/srt`（與 MCP 工具 `transcribe_youtube_srt`）可指定單一語言直接產出含時間軸的 `.srt` 字幕檔（自動以 `silero_vad` 切段並依標點與字數上限拆行）：
+
+```bash
+# 提交單語 SRT 轉錄任務（可調 vad_merge_gap_s / vad_max_chunk_s / max_chars）
+curl -X POST http://127.0.0.1:8000/api/v1/jobs/youtube/srt \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://www.youtube.com/watch?v=...", "language": "zh", "model": "2b"}'
+
+# 查詢進度與下載 .srt（或直接至 outputs/ 讀取）
+curl http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>
+curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=srt"
+```
+
+---
+
+## 5. Agent Skills（`.agents/skills/`）
+
+本專案內建兩份 AI Agent 專用的 Skills，可直接以斜線指令呼叫或由 AI 助手自動觸發：
+
+| Skill | 路徑 | 用途 |
+| :--- | :--- | :--- |
+| **`/youtube-transcribe`** | [.agents/skills/youtube-transcribe/SKILL.md](.agents/skills/youtube-transcribe/SKILL.md) | 貼上 YouTube 網址後，自動呼叫本機 REST API 轉錄並整理為分段校對的 `.md` 逐字稿（可選繁體中文、英文或雙語逐段對照）。 |
+| **`/youtube-srt`** | [.agents/skills/youtube-srt/SKILL.md](.agents/skills/youtube-srt/SKILL.md) | 呼叫 `/api/v1/jobs/youtube/srt` 產出單語 `.srt`，並逐段校對另存 `.cleaned.srt`（嚴格保留所有時間軸、去除口語語助詞、數字轉阿拉伯數字與專有名詞修正）。 |
+
+---
+
 ## 專案結構
 
 ```text
 transcribe-2.0/
-├── app/                     # FastAPI 後端服務
-├── chrome-extension/        # Chrome MV3 擴充功能 (Side Panel)
+├── .agents/skills/          # AI Agent Skills (youtube-transcribe / youtube-srt)
+├── app/                     # FastAPI 後端服務 (routers / services / mcp / static)
+├── chrome-extension/        # Chrome MV3 擴充功能 (Side Panel + 即時字幕)
 │   └── dist/chrome-mv3/     # 建置產物（供 Chrome 載入未封裝項目）
+├── tests/                   # 後端 pytest 自動化測試
 ├── docs/
 │   ├── DEVELOPMENT.md       # 開發者文件（架構、API、WebSocket、MCP、測試）
 │   └── images/              # README 截圖

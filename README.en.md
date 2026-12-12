@@ -87,13 +87,43 @@ Run the backend on `0.0.0.0:8000` (`.venv/bin/uvicorn app.main:app --host 0.0.0.
 
 ---
 
+## 4. YouTube to `.srt` Subtitles (Single-Language + Timestamps)
+
+Use `POST /api/v1/jobs/youtube/srt` (or the `transcribe_youtube_srt` MCP tool) to generate a single-language `.srt` file with VAD-segmented timestamps and punctuation-aware line splitting:
+
+```bash
+# Submit a single-language SRT job (tunable: vad_merge_gap_s, vad_max_chunk_s, max_chars)
+curl -X POST http://127.0.0.1:8000/api/v1/jobs/youtube/srt \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://www.youtube.com/watch?v=...", "language": "zh", "model": "2b"}'
+
+# Poll status and download the .srt (also saved under outputs/)
+curl http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>
+curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=srt"
+```
+
+---
+
+## 5. Agent Skills (`.agents/skills/`)
+
+This repository ships two reusable Agent Skills that can be invoked via slash commands or triggered automatically by AI coding assistants:
+
+| Skill | Path | Purpose |
+| :--- | :--- | :--- |
+| **`/youtube-transcribe`** | [.agents/skills/youtube-transcribe/SKILL.md](.agents/skills/youtube-transcribe/SKILL.md) | Transcribes a YouTube URL via the local REST API and curates a structured `.md` transcript (Traditional Chinese, English, or bilingual). |
+| **`/youtube-srt`** | [.agents/skills/youtube-srt/SKILL.md](.agents/skills/youtube-srt/SKILL.md) | Generates a single-language `.srt` via `/api/v1/jobs/youtube/srt` and produces a proofread `.cleaned.srt` (removes oral fillers, normalizes numbers to Arabic numerals, fixes proper nouns) while preserving every timestamp. |
+
+---
+
 ## Project Structure
 
 ```text
 transcribe-2.0/
-├── app/                     # FastAPI backend (routers / services / mcp)
+├── .agents/skills/          # AI Agent Skills (youtube-transcribe / youtube-srt)
+├── app/                     # FastAPI backend (routers / services / mcp / static)
 ├── chrome-extension/        # Chrome MV3 extension (WXT + Preact + Side Panel)
 │   └── dist/chrome-mv3/     # Unpacked extension build output
+├── tests/                   # Backend pytest test suite
 ├── docs/
 │   ├── DEVELOPMENT.md       # Developer guide (architecture, WebSocket, MCP, tests)
 │   └── images/              # README screenshots

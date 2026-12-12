@@ -29,6 +29,7 @@ Local Apple Silicon (MLX) speech-to-text, real-time transcription, and translati
 
 - **Layer separation**: Put all business logic in `app/services/`. Keep `app/routers/` strictly for RESTful/WebSocket HTTP interfaces, `app/mcp/` strictly for MCP tools, and `app/cli.py` for CLI—each transport reuses `app/services/` without duplicating logic.
 - **REST API & MCP parity**: Whenever adding or updating a REST API feature in `app/routers/`, simultaneously add or update the corresponding MCP tool in `app/mcp/server.py` so both transports stay in sync.
+- **README sync**: Whenever adding a new feature or a new skill under `.agents/skills/`, add a brief introduction to both `README.md` (Traditional Chinese) and `README.en.md` (English).
 - **Python runtime**: Always execute Python, `uvicorn`, and MCP commands through `.venv/bin/python` / `.venv/bin/uvicorn`.
 - **Single-model GPU lock**: Keep all `mlx_audio.stt` and `mlx_lm` loading and inference inside `ModelService` and `TranslationService` (`app/services/`). Concurrent Metal GPU inference or duplicate 2B model loads will contend for unified memory.
 - **Traditional Chinese default**: `cohere-transcribe-2.0` outputs Simplified Chinese when `language="zh"`. `TranscriptService` converts `zh*` transcripts with `OpenCC("s2tw")` unless `traditional_chinese=False` (`--simplified` in CLI).
