@@ -140,8 +140,8 @@ async def transcribe_youtube(
 
 
 @mcp.tool()
-async def transcribe_youtube_srt(
-    url: str,
+async def transcribe_file_srt(
+    file_path: str,
     language: str = DEFAULT_LANGUAGE,
     model: str = DEFAULT_MODEL,
     traditional_chinese: bool = True,
@@ -149,10 +149,18 @@ async def transcribe_youtube_srt(
     vad_max_chunk_s: float = 8.0,
     max_chars: int = 42,
 ) -> dict[str, Any]:
-    """Download YouTube audio and generate a single-language .srt subtitle file."""
+    """Convert a local video/audio file (e.g. .mp4, .mov, .mp3, .wav) to 16kHz WAV and generate a single-language .srt subtitle file."""
     download_svc, model_svc, transcript_svc, _ = _get_services()
 
-    wav_path, title = await asyncio.to_thread(download_svc.download_youtube_audio, url)
+    src_path = Path(file_path).expanduser().resolve()
+    if not src_path.exists():
+        raise FileNotFoundError(f"找不到檔案: {src_path}")
+
+    wav_path = src_path
+    if src_path.suffix.lower() != ".wav":
+        wav_path = download_svc.download_dir / f"{src_path.stem}_16k.wav"
+        await asyncio.to_thread(download_svc.normalize_to_wav, src_path, wav_path)
+
     payload = await asyncio.to_thread(
         model_svc.transcribe,
         wav_path,
@@ -164,25 +172,25 @@ async def transcribe_youtube_srt(
         vad_merge_gap_s,
         vad_max_chunk_s,
     )
-    payload["title"] = title
-    payload["source"] = url
+    payload["title"] = src_path.stem
+    payload["source"] = str(src_path)
     payload["audio"] = str(wav_path)
 
     txt_path, json_path, payload = await asyncio.to_thread(
         transcript_svc.postprocess_and_save,
-        wav_path.stem,
+        src_path.stem,
         payload,
         language,
         traditional_chinese,
     )
     srt_path = await asyncio.to_thread(
         transcript_svc.save_srt,
-        wav_path.stem,
+        src_path.stem,
         payload.get("segments") or [],
         max_chars,
     )
     return {
-        "title": title,
+        "title": src_path.stem,
         "model": payload["model"],
         "language": payload["language"],
         "srt_path": str(srt_path),

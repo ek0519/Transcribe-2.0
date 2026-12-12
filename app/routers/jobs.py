@@ -8,7 +8,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Upload
 from fastapi.responses import FileResponse
 
 from app.config import DOWNLOAD_DIR
-from app.schemas import JobResponse, JobStatus, YouTubeJobRequest, YouTubeSrtRequest
+from app.schemas import JobResponse, JobStatus, YouTubeJobRequest
 from app.services.download_service import sanitize_filename
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
@@ -20,11 +20,35 @@ def create_youtube_job(req: YouTubeJobRequest, request: Request) -> JobResponse:
     return job_service.submit_youtube_job(req)
 
 
-@router.post("/youtube/srt", response_model=JobResponse)
-def create_youtube_srt_job(req: YouTubeSrtRequest, request: Request) -> JobResponse:
-    """Create a single-language YouTube transcription job that outputs an .srt file."""
+@router.post("/upload/srt", response_model=JobResponse)
+def create_upload_srt_job(
+    request: Request,
+    file: UploadFile = File(...),
+    language: str = Form("zh"),
+    model: str = Form("2b"),
+    traditional_chinese: bool = Form(True),
+    vad_merge_gap_s: float = Form(0.35),
+    vad_max_chunk_s: float = Form(8.0),
+    max_chars: int = Form(42),
+) -> JobResponse:
+    """Upload a video/audio file (e.g. .mp4, .mov, .mp3, .wav), extract 16kHz WAV, and generate a single-language .srt."""
+    filename = file.filename or "upload.mp4"
+    safe_name = sanitize_filename(Path(filename).stem) + (Path(filename).suffix or ".mp4")
+    raw_path = DOWNLOAD_DIR / f"upload_{uuid.uuid4().hex[:8]}_{safe_name}"
+    with raw_path.open("wb") as buf:
+        shutil.copyfileobj(file.file, buf)
+
     job_service = request.app.state.job_service
-    return job_service.submit_youtube_srt_job(req)
+    return job_service.submit_upload_srt_job(
+        raw_path=raw_path,
+        filename=filename,
+        model=model,
+        language=language,
+        traditional_chinese=traditional_chinese,
+        vad_merge_gap_s=vad_merge_gap_s,
+        vad_max_chunk_s=vad_max_chunk_s,
+        max_chars=max_chars,
+    )
 
 
 @router.post("/upload", response_model=JobResponse)

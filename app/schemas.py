@@ -40,16 +40,6 @@ class YouTubeJobRequest(BaseModel):
     )
 
 
-class YouTubeSrtRequest(BaseModel):
-    url: str = Field(..., description="YouTube video URL")
-    language: str = Field("zh", description="Spoken language code (e.g. zh, en, ja, ko)")
-    model: str = Field("2b", description="Model alias (2b or nano) or Hugging Face repo ID")
-    traditional_chinese: bool = Field(True, description="Convert Chinese output to Traditional Chinese (OpenCC s2tw)")
-    vad_merge_gap_s: float = Field(0.35, ge=0.1, le=2.0, description="VAD silence merge gap in seconds")
-    vad_max_chunk_s: float = Field(8.0, ge=2.0, le=30.0, description="Max VAD chunk duration in seconds")
-    max_chars: int = Field(42, ge=16, le=120, description="Max characters per subtitle cue")
-
-
 class JobResponse(BaseModel):
     job_id: str
     status: JobStatus

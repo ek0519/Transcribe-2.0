@@ -1,25 +1,30 @@
 ---
-name: youtube-srt
-description: Generate a single-language .srt subtitle file from a YouTube URL via the local FastAPI API (/api/v1/jobs/youtube/srt), then proofread cues (remove oral fillers, convert numbers to Arabic numerals, fix proper nouns) while preserving every timestamp. Use whenever the user shares a YouTube URL and asks for an SRT subtitle file or timed subtitles.
+name: media-srt
+description: Generate a single-language .srt subtitle file from a local video/audio file (.mp4, .mov, .mp3, .wav) or YouTube URL via the local FastAPI API (/api/v1/jobs/upload/srt), then proofread cues (remove oral fillers, convert numbers to Arabic numerals, fix proper nouns) while preserving every timestamp. Use whenever the user asks to convert an MP4/media file or YouTube video into an SRT subtitle file.
 ---
 
-# YouTube to Cleaned SRT Workflow
+# Media / YouTube to Cleaned SRT Workflow
 
-When the user shares a YouTube URL and asks to generate an `.srt` subtitle file:
+When the user provides a local `.mp4`/audio/video file path or a YouTube URL and asks to generate an `.srt` subtitle file:
 
-1. **Verify server & fetch video metadata**:
+1. **Verify server & prepare media file**:
    - Check `curl -sf http://127.0.0.1:8000/api/v1/health`. If unreachable, start `.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000` as a daemon.
-   - Call `POST http://127.0.0.1:8000/api/v1/youtube/info` with `{"url":"<YOUTUBE_URL>"}` to get title, duration, and spoken language.
+   - If the user gave a YouTube URL, download it first via `yt-dlp` (e.g. `yt-dlp -f "best[ext=mp4]/bestaudio" -o "downloads/%(id)s_%(title)s.%(ext)s" "<YOUTUBE_URL>"`) to obtain a local media file.
 
 2. **Confirm language (single-language only)**:
-   - Use the language the user specified (`zh`, `en`, `ja`, `ko`). If unspecified, infer from video metadata or ask with `ask_question`.
+   - Use the language the user specified (`zh`, `en`, `ja`, `ko`). If unspecified, infer from metadata or ask with `ask_question`.
    - Use `max_chars=20`, `vad_max_chunk_s=5.0` when the user wants short YouTube-style cues; otherwise use defaults (`max_chars=42`, `vad_max_chunk_s=8.0`).
 
-3. **Generate the raw `.srt` via REST API** (`model="2b"`, single language, no translation):
+3. **Upload the media file to `POST /api/v1/jobs/upload/srt`** (the backend automatically extracts 16kHz mono WAV via `ffmpeg`, then runs single-language `2b` MLX ASR):
    ```bash
-   curl -s -X POST http://127.0.0.1:8000/api/v1/jobs/youtube/srt \
-     -H "Content-Type: application/json" \
-     -d '{"url":"<YOUTUBE_URL>","language":"<LANG>","model":"2b","traditional_chinese":true,"vad_merge_gap_s":0.35,"vad_max_chunk_s":8.0,"max_chars":42}'
+   curl -s -X POST http://127.0.0.1:8000/api/v1/jobs/upload/srt \
+     -F "file=@<LOCAL_MEDIA_PATH>" \
+     -F "language=<LANG>" \
+     -F "model=2b" \
+     -F "traditional_chinese=true" \
+     -F "vad_merge_gap_s=0.35" \
+     -F "vad_max_chunk_s=8.0" \
+     -F "max_chars=42"
 
    # Poll until status == "completed" or "failed"
    curl -s http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>

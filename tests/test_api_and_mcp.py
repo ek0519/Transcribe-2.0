@@ -33,6 +33,10 @@ class StubDownloadService:
         wav_path.write_bytes(b"RIFFstub")
         return wav_path, "Demo Video"
 
+    def normalize_to_wav(self, src_path: Path, dst_path: Path) -> Path:
+        dst_path.write_bytes(b"RIFFstub")
+        return dst_path
+
     def fetch_youtube_info(self, url: str) -> dict[str, str | None]:
         return {
             "video_id": "stub123",
@@ -152,22 +156,26 @@ def test_obs_stream_status_fields(client: TestClient) -> None:
     assert body["model"] == "2b"
 
 
-def test_youtube_srt_job_lifecycle_and_download(
-    client: TestClient, tmp_path: Path
+def test_upload_srt_job_lifecycle_and_download(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    uploads_dir = tmp_path / "uploads"
+    uploads_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr("app.routers.jobs.DOWNLOAD_DIR", uploads_dir)
+
     create_resp = client.post(
-        "/api/v1/jobs/youtube/srt",
-        json={
-            "url": "https://www.youtube.com/watch?v=stub123",
+        "/api/v1/jobs/upload/srt",
+        files={"file": ("sample_video.mp4", b"fake-mp4-bytes", "video/mp4")},
+        data={
             "language": "zh",
             "model": "2b",
-            "traditional_chinese": True,
+            "traditional_chinese": "true",
         },
     )
     assert create_resp.status_code == 200
     job = create_resp.json()
     job_id = job["job_id"]
-    assert job["source_type"] == "youtube_srt"
+    assert job["source_type"] == "upload_srt"
 
     deadline = time.monotonic() + 5.0
     polled = job
@@ -208,7 +216,7 @@ def test_fastmcp_tool_parity() -> None:
         "list_models",
         "switch_model",
         "transcribe_youtube",
-        "transcribe_youtube_srt",
+        "transcribe_file_srt",
         "transcribe_file",
         "translate_text",
     }

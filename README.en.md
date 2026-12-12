@@ -34,6 +34,46 @@ Once running, open the API reference at `http://127.0.0.1:8000/docs`:
 
 ![Scalar API Reference](docs/images/scalar-docs.png)
 
+### Backend Processing Flow
+
+```mermaid
+flowchart TD
+    subgraph Inputs["Inputs (Clients & Transports)"]
+        EXT["Chrome Extension / Web UI\nWebSocket 16kHz PCM"]
+        OBS["OBS Studio Stream\nUDP mpegts :9001"]
+        API["REST API / FastMCP / CLI\nYouTube URL & Media Uploads"]
+    end
+
+    subgraph Prep["Audio Prep & Scheduling (FastAPI)"]
+        WS["WS /api/v1/ws/transcribe\nSilero VAD / RMS Segmentation"]
+        OBS_FF["OBS Stream Receiver\nffmpeg Decode to 16kHz PCM"]
+        JOB["JobService Queue\nyt-dlp / ffmpeg to 16kHz WAV"]
+    end
+
+    subgraph MLX["Apple Silicon MLX Engine (Single GPU Lock)"]
+        ASR["ModelService\nCohere Transcribe 2.0 (Nano / 2B)"]
+        TR["TranslationService (Optional)\nPLaMo 3 Translate 0.8B 4-bit"]
+    end
+
+    subgraph Out["Post-Processing & Outputs (TranscriptService)"]
+        CC["OpenCC s2tw Conversion\nPunctuation Split & Timestamps"]
+        LIVE["Live Subtitle Push\nChrome Overlay / Side Panel / OBS /obs"]
+        FILES["Saved Files in outputs/\n.txt · .json · .srt"]
+    end
+
+    EXT --> WS
+    OBS --> OBS_FF --> WS
+    API --> JOB
+
+    WS --> ASR
+    JOB --> ASR
+    ASR --> CC
+    CC -->|Translation Enabled| TR
+    TR --> LIVE
+    CC -->|ASR-Only Live| LIVE
+    CC -->|Batch / SRT Jobs| FILES
+```
+
 ---
 
 ## 2. Chrome Extension (Live Tab Subtitles & Translation)
@@ -87,15 +127,16 @@ Run the backend on `0.0.0.0:8000` (`.venv/bin/uvicorn app.main:app --host 0.0.0.
 
 ---
 
-## 4. YouTube to `.srt` Subtitles (Single-Language + Timestamps)
+## 4. Video/Audio File to `.srt` Subtitles (Single-Language + Timestamps)
 
-Use `POST /api/v1/jobs/youtube/srt` (or the `transcribe_youtube_srt` MCP tool) to generate a single-language `.srt` file with VAD-segmented timestamps and punctuation-aware line splitting:
+Use `POST /api/v1/jobs/upload/srt` (or the `transcribe_file_srt` MCP tool) to upload `.mp4`, `.mov`, `.mkv`, `.mp3`, `.m4a`, or `.wav` files. The backend extracts 16kHz mono WAV via `ffmpeg`, runs VAD-segmented single-language MLX ASR, and outputs a timestamped `.srt` file:
 
 ```bash
-# Submit a single-language SRT job (tunable: vad_merge_gap_s, vad_max_chunk_s, max_chars)
-curl -X POST http://127.0.0.1:8000/api/v1/jobs/youtube/srt \
-  -H "Content-Type: application/json" \
-  -d '{"url": "https://www.youtube.com/watch?v=...", "language": "zh", "model": "2b"}'
+# Upload an MP4 or audio file for single-language SRT generation
+curl -X POST http://127.0.0.1:8000/api/v1/jobs/upload/srt \
+  -F "file=@./video.mp4" \
+  -F "language=zh" \
+  -F "model=2b"
 
 # Poll status and download the .srt (also saved under outputs/)
 curl http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>
@@ -111,7 +152,7 @@ This repository ships two reusable Agent Skills that can be invoked via slash co
 | Skill | Path | Purpose |
 | :--- | :--- | :--- |
 | **`/youtube-transcribe`** | [.agents/skills/youtube-transcribe/SKILL.md](.agents/skills/youtube-transcribe/SKILL.md) | Transcribes a YouTube URL via the local REST API and curates a structured `.md` transcript (Traditional Chinese, English, or bilingual). |
-| **`/youtube-srt`** | [.agents/skills/youtube-srt/SKILL.md](.agents/skills/youtube-srt/SKILL.md) | Generates a single-language `.srt` via `/api/v1/jobs/youtube/srt` and produces a proofread `.cleaned.srt` (removes oral fillers, normalizes numbers to Arabic numerals, fixes proper nouns) while preserving every timestamp. |
+| **`/media-srt`** | [.agents/skills/media-srt/SKILL.md](.agents/skills/media-srt/SKILL.md) | Converts a local media file (`.mp4`, `.mov`, `.mp3`, etc.) or YouTube URL into a single-language `.srt` via `/api/v1/jobs/upload/srt` and produces a proofread `.cleaned.srt` (removes oral fillers, normalizes numbers to Arabic numerals, fixes proper nouns) while preserving every timestamp. |
 
 ---
 
@@ -119,7 +160,7 @@ This repository ships two reusable Agent Skills that can be invoked via slash co
 
 ```text
 transcribe-2.0/
-├── .agents/skills/          # AI Agent Skills (youtube-transcribe / youtube-srt)
+├── .agents/skills/          # AI Agent Skills (youtube-transcribe / media-srt)
 ├── app/                     # FastAPI backend (routers / services / mcp / static)
 ├── chrome-extension/        # Chrome MV3 extension (WXT + Preact + Side Panel)
 │   └── dist/chrome-mv3/     # Unpacked extension build output

@@ -21,7 +21,7 @@ Local Apple Silicon (MLX) speech-to-text, real-time transcription, and translati
 - `app/static/index.html` — Real-time microphone transcription & bilingual translation Web UI.
 - `chrome-extension/` — WXT + Preact + TypeScript Chrome MV3 extension capturing tab audio (`tabCapture` + Offscreen + `pcm-worklet.js`) and rendering live bilingual subtitles over `WS /api/v1/ws/transcribe`.
 - `.agents/skills/youtube-transcribe/SKILL.md` — Workflow to run whenever the user shares a YouTube URL for text transcription.
-- `.agents/skills/youtube-srt/SKILL.md` — Workflow to generate and proofread a single-language `.srt` subtitle file from a YouTube URL.
+- `.agents/skills/media-srt/SKILL.md` — Workflow to generate and proofread a single-language `.srt` subtitle file from a local media file or YouTube URL.
 - `downloads/` — Cached 16kHz mono WAV files and uploaded media.
 - `outputs/` — Generated `.txt`, `.json`, `.srt`, and curated `.md` transcripts.
 
