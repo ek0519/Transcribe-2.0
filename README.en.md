@@ -60,6 +60,16 @@ pnpm build
 
 ![Chrome Extension Side Panel](docs/images/extension-sidepanel.png)
 
+### Live Demos
+
+**Floating Webpage Subtitles (Side-by-Side Layout & Segment/Full Copy)**
+
+![Floating Webpage Subtitles](docs/images/demo-overlay-subtitles.jpg)
+
+**Side Panel Subtitle View (When Webpage Overlay Is Hidden)**
+
+![Side Panel Subtitle View](docs/images/demo-sidepanel-subtitles.jpg)
+
 ---
 
 ## 3. OBS Studio Integration (Live Streaming Subtitles)

@@ -60,6 +60,16 @@ pnpm build
 
 ![Chrome 擴充功能 Side Panel](docs/images/extension-sidepanel.png)
 
+### 實際效果展示
+
+**網頁懸浮雙語字幕（左右分欄＋片段／整篇複製）**
+
+![網頁懸浮雙語字幕](docs/images/demo-overlay-subtitles.jpg)
+
+**側邊欄即時字幕模式（關閉網頁懸浮時自動移至側邊欄）**
+
+![側邊欄即時字幕模式](docs/images/demo-sidepanel-subtitles.jpg)
+
 ---
 
 ## 3. OBS Studio 串接（直播即時字幕）
