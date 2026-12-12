@@ -140,6 +140,61 @@ async def transcribe_youtube(
 
 
 @mcp.tool()
+async def transcribe_youtube_srt(
+    url: str,
+    language: str = DEFAULT_LANGUAGE,
+    model: str = DEFAULT_MODEL,
+    traditional_chinese: bool = True,
+    vad_merge_gap_s: float = 0.35,
+    vad_max_chunk_s: float = 8.0,
+    max_chars: int = 42,
+) -> dict[str, Any]:
+    """Download YouTube audio and generate a single-language .srt subtitle file."""
+    download_svc, model_svc, transcript_svc, _ = _get_services()
+
+    wav_path, title = await asyncio.to_thread(download_svc.download_youtube_audio, url)
+    payload = await asyncio.to_thread(
+        model_svc.transcribe,
+        wav_path,
+        model,
+        language,
+        True,
+        True,
+        512,
+        vad_merge_gap_s,
+        vad_max_chunk_s,
+    )
+    payload["title"] = title
+    payload["source"] = url
+    payload["audio"] = str(wav_path)
+
+    txt_path, json_path, payload = await asyncio.to_thread(
+        transcript_svc.postprocess_and_save,
+        wav_path.stem,
+        payload,
+        language,
+        traditional_chinese,
+    )
+    srt_path = await asyncio.to_thread(
+        transcript_svc.save_srt,
+        wav_path.stem,
+        payload.get("segments") or [],
+        max_chars,
+    )
+    return {
+        "title": title,
+        "model": payload["model"],
+        "language": payload["language"],
+        "srt_path": str(srt_path),
+        "txt_path": str(txt_path),
+        "json_path": str(json_path),
+        "segments_count": len(payload.get("segments") or []),
+        "load_time_s": payload["load_time_s"],
+        "infer_time_s": payload["infer_time_s"],
+    }
+
+
+@mcp.tool()
 async def transcribe_file(
     file_path: str,
     model: str = DEFAULT_MODEL,

@@ -15,18 +15,20 @@ Local Apple Silicon (MLX) speech-to-text, real-time transcription, and translati
 - `app/services/` — Shared core business logic:
   - `download_service.py` — `yt-dlp` metadata/audio extraction and `ffmpeg` 16kHz mono WAV normalization.
   - `model_service.py` — Single warm MLX ASR model cache with `threading.Lock` serializing Metal GPU inference.
-  - `transcript_service.py` — `OpenCC("s2tw")` Traditional Chinese conversion and `.txt`/`.json` persistence.
+  - `transcript_service.py` — `OpenCC("s2tw")` Traditional Chinese conversion and `.txt`/`.json`/`.srt` persistence.
   - `translation_service.py` — Lazy-loaded `PLaMo 3 Translate` MLX service with `threading.Lock`.
   - `job_service.py` — Async background job queue (`ThreadPoolExecutor`) and status tracking.
 - `app/static/index.html` — Real-time microphone transcription & bilingual translation Web UI.
 - `chrome-extension/` — WXT + Preact + TypeScript Chrome MV3 extension capturing tab audio (`tabCapture` + Offscreen + `pcm-worklet.js`) and rendering live bilingual subtitles over `WS /api/v1/ws/transcribe`.
-- `.agents/skills/youtube-transcribe/SKILL.md` — Workflow to run whenever the user shares a YouTube URL for transcription.
+- `.agents/skills/youtube-transcribe/SKILL.md` — Workflow to run whenever the user shares a YouTube URL for text transcription.
+- `.agents/skills/youtube-srt/SKILL.md` — Workflow to generate and proofread a single-language `.srt` subtitle file from a YouTube URL.
 - `downloads/` — Cached 16kHz mono WAV files and uploaded media.
-- `outputs/` — Generated `.txt`, `.json`, and curated `.md` transcripts.
+- `outputs/` — Generated `.txt`, `.json`, `.srt`, and curated `.md` transcripts.
 
 ## Architecture & Conventions
 
 - **Layer separation**: Put all business logic in `app/services/`. Keep `app/routers/` strictly for RESTful/WebSocket HTTP interfaces, `app/mcp/` strictly for MCP tools, and `app/cli.py` for CLI—each transport reuses `app/services/` without duplicating logic.
+- **REST API & MCP parity**: Whenever adding or updating a REST API feature in `app/routers/`, simultaneously add or update the corresponding MCP tool in `app/mcp/server.py` so both transports stay in sync.
 - **Python runtime**: Always execute Python, `uvicorn`, and MCP commands through `.venv/bin/python` / `.venv/bin/uvicorn`.
 - **Single-model GPU lock**: Keep all `mlx_audio.stt` and `mlx_lm` loading and inference inside `ModelService` and `TranslationService` (`app/services/`). Concurrent Metal GPU inference or duplicate 2B model loads will contend for unified memory.
 - **Traditional Chinese default**: `cohere-transcribe-2.0` outputs Simplified Chinese when `language="zh"`. `TranscriptService` converts `zh*` transcripts with `OpenCC("s2tw")` unless `traditional_chinese=False` (`--simplified` in CLI).

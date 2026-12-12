@@ -8,7 +8,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Upload
 from fastapi.responses import FileResponse
 
 from app.config import DOWNLOAD_DIR
-from app.schemas import JobResponse, JobStatus, YouTubeJobRequest
+from app.schemas import JobResponse, JobStatus, YouTubeJobRequest, YouTubeSrtRequest
 from app.services.download_service import sanitize_filename
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
@@ -18,6 +18,13 @@ router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 def create_youtube_job(req: YouTubeJobRequest, request: Request) -> JobResponse:
     job_service = request.app.state.job_service
     return job_service.submit_youtube_job(req)
+
+
+@router.post("/youtube/srt", response_model=JobResponse)
+def create_youtube_srt_job(req: YouTubeSrtRequest, request: Request) -> JobResponse:
+    """Create a single-language YouTube transcription job that outputs an .srt file."""
+    job_service = request.app.state.job_service
+    return job_service.submit_youtube_srt_job(req)
 
 
 @router.post("/upload", response_model=JobResponse)
@@ -69,7 +76,7 @@ def get_job(job_id: str, request: Request) -> JobResponse:
 def download_job_output(
     job_id: str,
     request: Request,
-    format: str = Query("txt", pattern="^(txt|json)$"),
+    format: str = Query("txt", pattern="^(txt|json|srt)$"),
 ) -> FileResponse:
     job = request.app.state.job_service.get_job(job_id)
     if job is None:
@@ -77,7 +84,12 @@ def download_job_output(
     if job.status != JobStatus.completed:
         raise HTTPException(status_code=409, detail=f"任務尚未完成 (目前狀態: {job.status})")
 
-    target = job.txt_path if format == "txt" else job.json_path
+    if format == "txt":
+        target = job.txt_path
+    elif format == "json":
+        target = job.json_path
+    else:
+        target = job.srt_path
     if not target or not Path(target).exists():
         raise HTTPException(status_code=404, detail="輸出檔案不存在")
 

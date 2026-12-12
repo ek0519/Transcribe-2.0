@@ -1,0 +1,215 @@
+"""Integration tests for FastAPI REST endpoints, WebSockets, and FastMCP tool parity."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+import sys
+import time
+from typing import Any
+
+from fastapi.testclient import TestClient
+import pytest
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from app.config import MODEL_ALIASES
+from app.main import app
+from app.mcp.server import mcp
+from app.services.job_service import JobService
+from app.services.transcript_service import TranscriptService
+
+
+class StubDownloadService:
+    """In-memory stub for DownloadService avoiding yt-dlp / network calls."""
+
+    def __init__(self, download_dir: Path) -> None:
+        self.download_dir = download_dir
+
+    def download_youtube_audio(self, url: str) -> tuple[Path, str]:
+        wav_path = self.download_dir / "stub123_Demo_Video.wav"
+        wav_path.write_bytes(b"RIFFstub")
+        return wav_path, "Demo Video"
+
+    def fetch_youtube_info(self, url: str) -> dict[str, str | None]:
+        return {
+            "video_id": "stub123",
+            "title": "Demo Video",
+            "duration": "10",
+            "language": "zh",
+        }
+
+
+class StubModelService:
+    """Stub for ModelService avoiding real MLX GPU model loads and inference."""
+
+    def __init__(self) -> None:
+        self._active_model_id: str | None = None
+
+    @property
+    def active_model_id(self) -> str | None:
+        return self._active_model_id
+
+    @staticmethod
+    def resolve_model(model_arg: str) -> str:
+        return MODEL_ALIASES.get(model_arg, model_arg)
+
+    def switch_model(self, model_arg: str) -> tuple[str, float]:
+        self._active_model_id = self.resolve_model(model_arg)
+        return self._active_model_id, 0.01
+
+    def transcribe(
+        self,
+        audio_path: Path,
+        model_arg: str = "2b",
+        language: str = "zh",
+        punctuation: bool = True,
+        vad: bool = True,
+        max_tokens: int = 512,
+        vad_merge_gap_s: float | None = None,
+        vad_max_chunk_s: float | None = None,
+    ) -> dict[str, Any]:
+        model_id = self.resolve_model(model_arg)
+        self._active_model_id = model_id
+        return {
+            "model": model_id,
+            "language": language,
+            "load_time_s": 0.01,
+            "infer_time_s": 0.05,
+            "generation_tps": 120.0,
+            "text": "大家好，欢迎收看今天的视频。这是第二段字幕。",
+            "segments": [
+                {"text": "大家好，欢迎收看今天的视频。", "start": 0.0, "end": 2.5},
+                {"text": "这是第二段字幕。", "start": 2.8, "end": 5.25},
+            ],
+        }
+
+
+@pytest.fixture()
+def client(tmp_path: Path):
+    """Provide a FastAPI TestClient wired with isolated stub services."""
+    downloads_dir = tmp_path / "downloads"
+    outputs_dir = tmp_path / "outputs"
+    downloads_dir.mkdir()
+    outputs_dir.mkdir()
+
+    stub_download = StubDownloadService(downloads_dir)
+    stub_model = StubModelService()
+    transcript_service = TranscriptService(output_dir=outputs_dir)
+    job_service = JobService(
+        download_service=stub_download,  # type: ignore[arg-type]
+        model_service=stub_model,  # type: ignore[arg-type]
+        transcript_service=transcript_service,
+        translation_service=None,
+    )
+
+    with TestClient(app) as test_client:
+        app.state.download_service = stub_download
+        app.state.model_service = stub_model
+        app.state.transcript_service = transcript_service
+        app.state.job_service = job_service
+        try:
+            yield test_client
+        finally:
+            job_service.shutdown()
+
+
+def test_health_endpoint(client: TestClient) -> None:
+    resp = client.get("/api/v1/health")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert "2b" in body["available_aliases"]
+    assert "nano" in body["available_aliases"]
+
+
+@pytest.mark.parametrize("path", ["/obs", "/subtitles"])
+def test_static_html_pages(client: TestClient, path: str) -> None:
+    resp = client.get(path)
+    assert resp.status_code == 200
+    assert "text/html" in resp.headers.get("content-type", "")
+    assert "<html" in resp.text.lower()
+
+
+def test_ws_subtitles_ready(client: TestClient) -> None:
+    with client.websocket_connect("/api/v1/ws/subtitles") as ws:
+        msg = ws.receive_json()
+        assert msg == {"type": "ready"}
+
+
+def test_obs_stream_status_fields(client: TestClient) -> None:
+    resp = client.get("/api/v1/obs/stream/status")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "chunks_received" in body
+    assert "last_rms" in body
+    assert "model" in body
+    assert body["running"] is False
+    assert body["chunks_received"] == 0
+    assert body["last_rms"] == 0.0
+    assert body["model"] == "2b"
+
+
+def test_youtube_srt_job_lifecycle_and_download(
+    client: TestClient, tmp_path: Path
+) -> None:
+    create_resp = client.post(
+        "/api/v1/jobs/youtube/srt",
+        json={
+            "url": "https://www.youtube.com/watch?v=stub123",
+            "language": "zh",
+            "model": "2b",
+            "traditional_chinese": True,
+        },
+    )
+    assert create_resp.status_code == 200
+    job = create_resp.json()
+    job_id = job["job_id"]
+    assert job["source_type"] == "youtube_srt"
+
+    deadline = time.monotonic() + 5.0
+    polled = job
+    while time.monotonic() < deadline:
+        poll_resp = client.get(f"/api/v1/jobs/{job_id}")
+        assert poll_resp.status_code == 200
+        polled = poll_resp.json()
+        if polled["status"] in ("completed", "failed"):
+            break
+        time.sleep(0.02)
+
+    assert polled["status"] == "completed", f"Job did not complete: {polled}"
+    assert polled["srt_path"] is not None
+    assert Path(polled["srt_path"]).is_relative_to(tmp_path)
+
+    dl_resp = client.get(f"/api/v1/jobs/{job_id}/download?format=srt")
+    assert dl_resp.status_code == 200
+    srt_content = dl_resp.text
+    assert "1\n00:00:00,000 --> 00:00:02,500\n" in srt_content
+    assert "2\n00:00:02,800 --> 00:00:05,250\n" in srt_content
+    assert "歡迎" in srt_content
+    assert "這是第二段字幕" in srt_content
+
+
+def test_unknown_job_returns_404(client: TestClient) -> None:
+    assert client.get("/api/v1/jobs/does-not-exist").status_code == 404
+    assert (
+        client.get("/api/v1/jobs/does-not-exist/download?format=srt").status_code
+        == 404
+    )
+
+
+def test_fastmcp_tool_parity() -> None:
+    tools = asyncio.run(mcp.list_tools())
+    tool_names = {tool.name for tool in tools}
+    expected = {
+        "get_youtube_info",
+        "list_models",
+        "switch_model",
+        "transcribe_youtube",
+        "transcribe_youtube_srt",
+        "transcribe_file",
+        "translate_text",
+    }
+    assert expected.issubset(tool_names)

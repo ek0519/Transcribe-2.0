@@ -60,6 +60,8 @@ class ModelService:
         punctuation: bool = True,
         vad: bool = True,
         max_tokens: int = 512,
+        vad_merge_gap_s: float | None = None,
+        vad_max_chunk_s: float | None = None,
     ) -> dict[str, Any]:
         """Run thread-safe MLX transcription on a 16kHz WAV file."""
         model_id = self.resolve_model(model_arg)
@@ -73,6 +75,10 @@ class ModelService:
             }
             if vad:
                 gen_kwargs["vad"] = True
+                if vad_merge_gap_s is not None:
+                    gen_kwargs["vad_merge_gap_s"] = vad_merge_gap_s
+                if vad_max_chunk_s is not None:
+                    gen_kwargs["vad_max_chunk_s"] = vad_max_chunk_s
 
             result = self._model.generate(str(audio_path), **gen_kwargs)
             infer_time = round(time.perf_counter() - t1, 2)
