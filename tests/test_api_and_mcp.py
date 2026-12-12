@@ -170,12 +170,16 @@ def test_obs_stream_config_accepts_translate_model(client: TestClient) -> None:
         assert body["translate_model"] == alias
 
 
-@pytest.mark.parametrize("path", ["/obs", "/subtitles"])
-def test_static_html_pages(client: TestClient, path: str) -> None:
+@pytest.mark.parametrize("path", ["/", "/meetings", "/obs", "/subtitles"])
+def test_legacy_static_html_routes_removed(client: TestClient, path: str) -> None:
     resp = client.get(path)
+    assert resp.status_code == 404
+
+
+def test_docs_endpoint_available(client: TestClient) -> None:
+    resp = client.get("/docs")
     assert resp.status_code == 200
     assert "text/html" in resp.headers.get("content-type", "")
-    assert "<html" in resp.text.lower()
 
 
 def test_ws_subtitles_ready(client: TestClient) -> None:
