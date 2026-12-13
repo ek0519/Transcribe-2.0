@@ -1,6 +1,8 @@
-"""Service for post-processing transcripts (OpenCC) and saving output files."""
+"""Service for post-processing transcripts (OpenCC) and saving .txt/.json/.srt files."""
 
+from functools import lru_cache
 import json
+import math
 from pathlib import Path
 import re
 from typing import Any
@@ -9,14 +11,24 @@ from opencc import OpenCC
 
 from app.config import OUTPUT_DIR
 
+_SRT_CLAUSE_RE = re.compile(r"[^。？！，、；,.?!;]+[。？！，、；,.?!;]*")
+_CJK_PUNCT = frozenset("，。？！、；：")
+
+
+def _ends_with_cjk(text: str) -> bool:
+    ch = text[-1]
+    return "\u4e00" <= ch <= "\u9fff" or ch in _CJK_PUNCT
+
 
 class TranscriptService:
-    """Converts Simplified Chinese transcripts to Traditional Chinese and writes .txt/.json."""
+    """Converts Simplified Chinese transcripts to Traditional Chinese and writes .txt/.json/.srt."""
 
     def __init__(self, output_dir: Path = OUTPUT_DIR) -> None:
         self.output_dir = output_dir
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        self._cc = OpenCC("s2tw")
+        cc = OpenCC("s2tw")
+        self._cc = cc
+        self._cc_cached = lru_cache(maxsize=2048)(cc.convert)
 
     def convert_text(
         self,
@@ -24,9 +36,8 @@ class TranscriptService:
         language: str,
         traditional_chinese: bool = True,
     ) -> str:
-        """Convert Simplified Chinese text to Taiwan Traditional Chinese when enabled."""
-        if language.lower().startswith("zh") and traditional_chinese:
-            return self._cc.convert(text)
+        if language.lower().startswith("zh") and traditional_chinese and text:
+            return self._cc_cached(text)
         return text
 
     def postprocess_and_save(
@@ -36,21 +47,15 @@ class TranscriptService:
         language: str,
         traditional_chinese: bool = True,
     ) -> tuple[Path, Path, dict[str, Any]]:
-        """Optionally convert Chinese text to Traditional Chinese and save .txt and .json."""
         if language.lower().startswith("zh") and traditional_chinese:
-            payload["text"] = self.convert_text(
-                payload["text"], language, traditional_chinese
-            )
+            payload["text"] = self.convert_text(payload["text"], language, True)
             if isinstance(payload.get("segments"), list):
                 for seg in payload["segments"]:
                     if isinstance(seg, dict) and "text" in seg:
-                        seg["text"] = self.convert_text(
-                            seg["text"], language, traditional_chinese
-                        )
+                        seg["text"] = self.convert_text(seg["text"], language, True)
 
         txt_path = self.output_dir / f"{stem}.txt"
         json_path = self.output_dir / f"{stem}.json"
-
         txt_path.write_text(payload["text"].strip() + "\n", encoding="utf-8")
         json_path.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
@@ -60,14 +65,13 @@ class TranscriptService:
 
     @staticmethod
     def format_srt_timestamp(seconds: float) -> str:
-        """Format seconds into SRT timestamp HH:MM:SS,mmm."""
-        total_ms = max(0, int(round(seconds * 1000)))
-        ms = total_ms % 1000
-        total_s = total_ms // 1000
-        s = total_s % 60
-        total_m = total_s // 60
-        m = total_m % 60
-        h = total_m // 60
+        """Format finite seconds into SRT timestamp HH:MM:SS,mmm."""
+        if not math.isfinite(seconds) or seconds <= 0.0:
+            return "00:00:00,000"
+        total_ms = int(round(seconds * 1000))
+        total_s, ms = divmod(total_ms, 1000)
+        total_m, s = divmod(total_s, 60)
+        h, m = divmod(total_m, 60)
         return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
     @staticmethod
@@ -77,54 +81,49 @@ class TranscriptService:
         end: float,
         max_chars: int = 42,
     ) -> list[dict[str, Any]]:
-        """Split a long VAD segment at punctuation/spaces with proportional timestamps."""
+        """Split a long VAD segment at punctuation/hard bounds with monotonic timestamps."""
         cleaned = text.strip()
         if not cleaned:
             return []
+        max_chars = max(1, int(max_chars))
         if len(cleaned) <= max_chars or end <= start:
             return [{"text": cleaned, "start": start, "end": end}]
 
-        parts = [
-            p.strip()
-            for p in re.split(r"(?<=[。？！，、；,.?!;])\s*", cleaned)
-            if p.strip()
-        ]
-        if len(parts) <= 1:
-            parts = [cleaned[i : i + max_chars] for i in range(0, len(cleaned), max_chars)]
+        raw_parts = [p.strip() for p in _SRT_CLAUSE_RE.findall(cleaned) if p.strip()]
+        parts: list[str] = []
+        for p in raw_parts:
+            if len(p) <= max_chars:
+                parts.append(p)
+            else:
+                parts.extend(p[i : i + max_chars] for i in range(0, len(p), max_chars))
 
         grouped: list[str] = []
         buf = ""
         for part in parts:
             if not buf:
                 buf = part
-            elif len(buf) + 1 + len(part) <= max_chars:
-                sep = "" if re.search(r"[\u4e00-\u9fff，。？！、；：]$", buf) else " "
-                buf = f"{buf}{sep}{part}"
             else:
-                grouped.append(buf)
-                buf = part
+                sep = "" if _ends_with_cjk(buf) else " "
+                if len(buf) + len(sep) + len(part) <= max_chars:
+                    buf = f"{buf}{sep}{part}"
+                else:
+                    grouped.append(buf)
+                    buf = part
         if buf:
             grouped.append(buf)
 
         total_len = sum(len(g) for g in grouped) or 1
         duration = end - start
         cursor = start
+        last_idx = len(grouped) - 1
         cues: list[dict[str, Any]] = []
         for idx, chunk in enumerate(grouped):
-            if idx == len(grouped) - 1:
-                cue_end = end
-            else:
-                cue_end = cursor + duration * (len(chunk) / total_len)
+            cue_end = end if idx == last_idx else cursor + duration * (len(chunk) / total_len)
             cues.append({"text": chunk, "start": cursor, "end": cue_end})
             cursor = cue_end
         return cues
 
-    def build_srt(
-        self,
-        segments: list[dict[str, Any]],
-        max_chars: int = 42,
-    ) -> str:
-        """Build SRT subtitle text from timestamped ASR segments."""
+    def build_srt(self, segments: list[dict[str, Any]], max_chars: int = 42) -> str:
         cues: list[dict[str, Any]] = []
         for seg in segments:
             text = str(seg.get("text", "")).strip()
@@ -133,13 +132,14 @@ class TranscriptService:
             start = float(seg.get("start", 0.0))
             end = float(seg.get("end", start))
             cues.extend(self.split_segment_for_srt(text, start, end, max_chars=max_chars))
-
-        blocks: list[str] = []
-        for idx, cue in enumerate(cues, start=1):
-            t_start = self.format_srt_timestamp(cue["start"])
-            t_end = self.format_srt_timestamp(cue["end"])
-            blocks.append(f"{idx}\n{t_start} --> {t_end}\n{cue['text']}")
-        return "\n\n".join(blocks) + ("\n" if blocks else "")
+        if not cues:
+            return ""
+        fmt = self.format_srt_timestamp
+        blocks = [
+            f"{idx}\n{fmt(c['start'])} --> {fmt(c['end'])}\n{c['text']}"
+            for idx, c in enumerate(cues, start=1)
+        ]
+        return "\n\n".join(blocks) + "\n"
 
     def save_srt(
         self,
@@ -147,8 +147,6 @@ class TranscriptService:
         segments: list[dict[str, Any]],
         max_chars: int = 42,
     ) -> Path:
-        """Render and save an .srt subtitle file under outputs/."""
         srt_path = self.output_dir / f"{stem}.srt"
-        srt_text = self.build_srt(segments, max_chars=max_chars)
-        srt_path.write_text(srt_text, encoding="utf-8")
+        srt_path.write_text(self.build_srt(segments, max_chars=max_chars), encoding="utf-8")
         return srt_path

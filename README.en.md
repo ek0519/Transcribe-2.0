@@ -36,14 +36,29 @@ brew install yt-dlp ffmpeg uv pnpm
 # 2. Install Python dependencies
 uv sync
 
-# 3. Start the backend server (default: http://127.0.0.1:8000)
+# 3. (Optional) Create .env for OpenAI-compatible LLM (meeting summaries & auto SRT proofreading; skipped if unconfigured)
+cp .env.example .env
+
+# 4. Start the backend server (default: http://127.0.0.1:8000)
 .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 
-# 4. In another terminal, start the frontend SPA (default: http://127.0.0.1:3000)
+# 5. In another terminal, start the frontend SPA (default: http://127.0.0.1:3000)
 cd frontend
 pnpm install
 pnpm dev
 ```
+
+### `.env` Configuration (Optional — Meeting Summaries & Auto SRT Proofreading)
+
+```dotenv
+MEETING_LLM_BASE_URL=https://api.openai.com/v1   # Any OpenAI-compatible endpoint (Ollama, LM Studio, CLIProxyAPI)
+MEETING_LLM_API_KEY=                             # API key (leave empty for local no-auth proxies)
+MEETING_LLM_MODEL=gpt-6.1-terra                  # Default LLM model name
+# CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+```
+
+> [!TIP]
+> **Using subscription models instead of pay-as-you-go APIs?** Check out **[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)** to expose your existing AI subscriptions (Claude, ChatGPT, Gemini, etc.) as a local OpenAI-compatible API (e.g. `MEETING_LLM_BASE_URL=http://127.0.0.1:8317/v1`). Without `.env` configured, ASR, live bilingual subtitles, and raw `.srt` generation all work out of the box—LLM SRT proofreading is simply skipped.
 
 Once running:
 * **Web App (Live Mic / Meetings / OBS Control)**: `http://127.0.0.1:3000` (with `zh-TW` / `en` / `ja` UI language switcher)
@@ -157,6 +172,8 @@ Run the backend on `0.0.0.0:8000` (`.venv/bin/uvicorn app.main:app --host 0.0.0.
 
 Use `POST /api/v1/jobs/upload/srt` (or the `transcribe_file_srt` MCP tool) to upload `.mp4`, `.mov`, `.mkv`, `.mp3`, `.m4a`, or `.wav` files. The backend extracts 16kHz mono WAV via `ffmpeg`, runs VAD-segmented single-language MLX ASR, and outputs a timestamped `.srt` file:
 
+- **Optional Automatic LLM Proofreading (`.cleaned.srt`)**: When an OpenAI-compatible LLM is configured in `.env` (non-empty `MEETING_LLM_API_KEY` or custom `MEETING_LLM_BASE_URL`), the backend automatically proofreads the generated `.srt` (removing oral fillers, converting numbers to Arabic numerals, and fixing proper nouns while strictly preserving every timestamp) and saves `.cleaned.srt` (downloadable via `?format=cleaned_srt`). **If unconfigured, proofreading is skipped automatically** (or pass `proofread=false` to skip explicitly).
+
 ```bash
 # Upload an MP4 or audio file for single-language SRT generation
 curl -X POST http://127.0.0.1:8000/api/v1/jobs/upload/srt \
@@ -164,9 +181,10 @@ curl -X POST http://127.0.0.1:8000/api/v1/jobs/upload/srt \
   -F "language=zh" \
   -F "model=2b"
 
-# Poll status and download the .srt (also saved under outputs/)
+# Poll status and download raw .srt or proofread .cleaned.srt (also saved under outputs/)
 curl http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>
 curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=srt"
+curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=cleaned_srt"
 ```
 
 ---
@@ -178,10 +196,11 @@ Open `http://127.0.0.1:3000/meetings` to transcribe long meetings and generate s
 - **Dual Ingestion Modes**:
   1. **Upload Audio**: Accepts iPhone `.m4a`, Android recordings, `.mp3`, `.wav`, `.mp4`, `.ogg`, `.webm`, etc. (`POST /api/v1/meetings/upload`).
   2. **Resilient Browser Microphone Recording**: Captures audio via `AudioWorklet` into standalone 15-second 16kHz mono WAV chunks, persists each chunk in browser `IndexedDB` before uploading (`POST /api/v1/meetings/chunks`), automatically retries up to 10 times with exponential backoff, and supports manual retry plus post-refresh resume recovery.
-- **LLM Configuration** (via `.env` or environment variables):
+- **LLM Configuration** (copy `.env.example` to `.env`; shared by meeting summarization and optional SRT proofreading):
   - `MEETING_LLM_BASE_URL`: OpenAI-compatible API base URL (default: `https://api.openai.com/v1`).
   - `MEETING_LLM_API_KEY`: API key (optional; can be left empty for local proxies).
-  - `MEETING_LLM_MODEL`: Default summarization model (selectable per run in `/meetings`).
+  - `MEETING_LLM_MODEL`: Default model (selectable per run in `/meetings`).
+  - **Recommended: [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)** — expose your existing AI subscriptions (Claude, ChatGPT, Gemini, etc.) as a local OpenAI-compatible endpoint (e.g. `MEETING_LLM_BASE_URL=http://127.0.0.1:8317/v1`) to power meeting summaries and SRT proofreading without separate API billing.
 - **Editable Prompt & Long-Transcript Map-Reduce**:
   - The system prompt checks `prompts/meeting_summary.md` at the project root first (gitignored for local customization) and falls back to the built-in `app/prompts/meeting_summary.md`; it is loaded dynamically on every summarization run without restarting the server.
   - Transcripts over 30,000 characters automatically use two-stage map-reduce summarization; existing meetings can also be re-summarized without re-running ASR.

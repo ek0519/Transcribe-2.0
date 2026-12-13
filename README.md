@@ -36,14 +36,29 @@ brew install yt-dlp ffmpeg uv pnpm
 # 2. 安裝 Python 依賴（若預設 PyPI 較慢可加 --default-index https://mirrors.aliyun.com/pypi/simple/）
 uv sync
 
-# 3. 啟動後端服務（預設於 127.0.0.1:8000）
+# 3. （選用）建立 .env 設定 OpenAI 相容 LLM（供會議摘要與 SRT 自動潤稿使用；未設定則自動跳過 SRT 潤稿）
+cp .env.example .env
+
+# 4. 啟動後端服務（預設於 127.0.0.1:8000）
 .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 
-# 4. 另開終端機啟動前端網頁應用（預設於 127.0.0.1:3000）
+# 5. 另開終端機啟動前端網頁應用（預設於 127.0.0.1:3000）
 cd frontend
 pnpm install
 pnpm dev
 ```
+
+### `.env` 環境變數設定（選用，供會議摘要與 SRT 自動潤稿）
+
+```dotenv
+MEETING_LLM_BASE_URL=https://api.openai.com/v1   # OpenAI 相容端點（Ollama / LM Studio / CLIProxyAPI 皆可）
+MEETING_LLM_API_KEY=                             # API Key（本機無驗證代理可留空）
+MEETING_LLM_MODEL=gpt-6.1-terra                  # 預設模型名稱
+# CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+```
+
+> [!TIP]
+> **沒有獨立 API Key？推薦搭配 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)**：可將既有的 AI 訂閱模型（Claude、ChatGPT、Gemini 等）轉成標準本機 OpenAI 相容介面（例如將 `MEETING_LLM_BASE_URL` 設為 `http://127.0.0.1:8317/v1`）。若未設定 `.env`，語音轉錄、即時雙語字幕與原始 `.srt` 輸出皆可正常運作，僅自動跳過 SRT LLM 潤稿。
 
 啟動後可開啟：
 * **網頁應用（即時麥克風 / 會議摘要 / OBS 控制）**：`http://127.0.0.1:3000`（支援 `zh-TW` / `en` / `ja` 介面語系切換）
@@ -157,16 +172,19 @@ pnpm build
 
 透過 `POST /api/v1/jobs/upload/srt`（與 MCP 工具 `transcribe_file_srt`）上傳 `.mp4`、`.mov`、`.mkv`、`.mp3`、`.m4a`、`.wav` 等影音檔案，後端會自動先透過 `ffmpeg` 轉為 16kHz 單聲道 WAV 音檔，再以指定單一語言進行 VAD 切段與辨識，產出含時間軸的 `.srt` 字幕檔：
 
+- **可選 LLM 自動潤稿（`.cleaned.srt`）**：若於 `.env` 有設定 OpenAI 相容端點（填入 `MEETING_LLM_API_KEY` 或自訂 `MEETING_LLM_BASE_URL`），系統會在產出原始 `.srt` 後**自動透過 LLM 校對**（去除口語贅詞、數字轉阿拉伯數字、修正專有名詞，並嚴格保留每一條時間軸）另存 `.cleaned.srt`（可由 `?format=cleaned_srt` 下載）；**若未設定則自動跳過**（亦可傳 `proofread=false` 手動關閉）。
+
 ```bash
-# 上傳 MP4 / 音檔提交單語 SRT 轉錄任務（可調 vad_merge_gap_s / vad_max_chunk_s / max_chars）
+# 上傳 MP4 / 音檔提交單語 SRT 轉錄任務（可調 vad_merge_gap_s / vad_max_chunk_s / max_chars / proofread）
 curl -X POST http://127.0.0.1:8000/api/v1/jobs/upload/srt \
   -F "file=@./video.mp4" \
   -F "language=zh" \
   -F "model=2b"
 
-# 查詢進度與下載 .srt（或直接至 outputs/ 讀取）
+# 查詢進度與下載原始 .srt 或潤飾後的 .cleaned.srt（亦存於 outputs/）
 curl http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>
 curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=srt"
+curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=cleaned_srt"
 ```
 
 ---
@@ -178,10 +196,11 @@ curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=srt"
 - **雙模式音訊輸入**：
   1. **上傳音檔**：支援 iPhone `.m4a`、Android 音檔、`.mp3`、`.wav`、`.mp4`、`.ogg`、`.webm` 等檔案（`POST /api/v1/meetings/upload`）。
   2. **瀏覽器麥克風分段錄音**：透過 `AudioWorklet` 每 15 秒封裝獨立 16kHz 單聲道 WAV 分段，先持久化於瀏覽器 `IndexedDB` 再上傳（`POST /api/v1/meetings/chunks`），支援最多 10 次指數退避自動重試、手動立即重試與頁面重載後自動偵測續傳。
-- **LLM 環境變數設定**（支援 `.env`）：
+- **LLM 環境變數設定**（複製 `.env.example` 為 `.env`，同時供會議摘要與 SRT 自動潤稿共用）：
   - `MEETING_LLM_BASE_URL`：OpenAI 相容 API Base URL（預設 `https://api.openai.com/v1`）。
   - `MEETING_LLM_API_KEY`：API Key（選填；本地代理伺服器可留空）。
-  - `MEETING_LLM_MODEL`：預設摘要模型（可於 `/meetings` 下拉選單即時切換）。
+  - `MEETING_LLM_MODEL`：預設模型（可於 `/meetings` 下拉選單即時切換）。
+  - **推薦搭配 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)**：可將既有的 AI 訂閱模型（如 Claude、ChatGPT、Gemini 等）轉成標準本機 OpenAI 相容介面（例如設為 `MEETING_LLM_BASE_URL=http://127.0.0.1:8317/v1`），免另外購買 API 額度即可驅動會議摘要與 SRT 潤稿。
 - **可編輯提示詞與超長逐字稿支援**：
   - 系統提示詞優先讀取專案根目錄自訂檔 `prompts/meeting_summary.md`（已加入 `.gitignore`，不影響 `git pull`）；若未建立則自動使用內建 `app/prompts/meeting_summary.md`，每次執行摘要時動態讀取，修改後無需重啟伺服器即可生效。
   - 逐字稿超過 30,000 字元時自動啟用兩階段 Map-Reduce 分段彙整；亦支援免重跑 ASR 直接重新生成摘要。

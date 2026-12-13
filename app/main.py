@@ -21,6 +21,7 @@ from app.services.meeting_service import MeetingService
 from app.services.meeting_summary_service import MeetingSummaryService
 from app.services.model_service import ModelService
 from app.services.obs_stream_service import ObsStreamService
+from app.services.srt_proofread_service import SrtProofreadService
 from app.services.subtitle_broadcaster import SubtitleBroadcaster
 from app.services.transcript_service import TranscriptService
 from app.services.translation_service import TranslationService
@@ -38,8 +39,17 @@ async def lifespan(app: FastAPI):
     obs_stream_service = ObsStreamService(
         model_service, transcript_service, translation_service, subtitle_broadcaster
     )
+    srt_proofread_service = SrtProofreadService(
+        base_url=MEETING_LLM_BASE_URL,
+        api_key=MEETING_LLM_API_KEY,
+        default_model=MEETING_LLM_MODEL,
+    )
     job_service = JobService(
-        download_service, model_service, transcript_service, translation_service
+        download_service,
+        model_service,
+        transcript_service,
+        translation_service,
+        srt_proofread_service=srt_proofread_service,
     )
     meeting_summary_service = MeetingSummaryService(
         base_url=MEETING_LLM_BASE_URL,
@@ -59,6 +69,7 @@ async def lifespan(app: FastAPI):
         transcript_service,
         translation_service,
         meeting_service=meeting_service,
+        srt_proofread_service=srt_proofread_service,
     )
 
     app.state.download_service = download_service

@@ -30,8 +30,10 @@ def create_upload_srt_job(
     vad_merge_gap_s: float = Form(0.35),
     vad_max_chunk_s: float = Form(8.0),
     max_chars: int = Form(42),
+    proofread: bool = Form(True),
+    llm_model: str | None = Form(None),
 ) -> JobResponse:
-    """Upload a video/audio file (e.g. .mp4, .mov, .mp3, .wav), extract 16kHz WAV, and generate a single-language .srt."""
+    """Upload a video/audio file, extract 16kHz WAV, generate .srt, and optionally LLM-proofread when configured."""
     filename = file.filename or "upload.mp4"
     safe_name = sanitize_filename(Path(filename).stem) + (Path(filename).suffix or ".mp4")
     raw_path = DOWNLOAD_DIR / f"upload_{uuid.uuid4().hex[:8]}_{safe_name}"
@@ -48,6 +50,8 @@ def create_upload_srt_job(
         vad_merge_gap_s=vad_merge_gap_s,
         vad_max_chunk_s=vad_max_chunk_s,
         max_chars=max_chars,
+        proofread=proofread,
+        llm_model=llm_model,
     )
 
 
@@ -102,7 +106,7 @@ def get_job(job_id: str, request: Request) -> JobResponse:
 def download_job_output(
     job_id: str,
     request: Request,
-    format: str = Query("txt", pattern="^(txt|json|srt)$"),
+    format: str = Query("txt", pattern="^(txt|json|srt|cleaned_srt)$"),
 ) -> FileResponse:
     job = request.app.state.job_service.get_job(job_id)
     if job is None:
@@ -110,12 +114,13 @@ def download_job_output(
     if job.status != JobStatus.completed:
         raise HTTPException(status_code=409, detail=f"任務尚未完成 (目前狀態: {job.status})")
 
-    if format == "txt":
-        target = job.txt_path
-    elif format == "json":
-        target = job.json_path
-    else:
-        target = job.srt_path
+    target_map = {
+        "txt": job.txt_path,
+        "json": job.json_path,
+        "srt": job.srt_path,
+        "cleaned_srt": job.cleaned_srt_path,
+    }
+    target = target_map.get(format)
     if not target or not Path(target).exists():
         raise HTTPException(status_code=404, detail="輸出檔案不存在")
 

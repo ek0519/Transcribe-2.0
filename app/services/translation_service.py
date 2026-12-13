@@ -1,5 +1,6 @@
 """Service for local MLX translation using PLaMo 3 Translate."""
 
+from functools import lru_cache
 import gc
 import threading
 import time
@@ -31,10 +32,10 @@ class TranslationService:
         self._tokenizer: Any = None
         self._sampler = make_sampler(temp=0)
         self._cc = OpenCC("s2tw")
+        self._cc_cached = lru_cache(maxsize=1024)(self._cc.convert)
 
     @staticmethod
     def resolve_model_id(model: str | None) -> str:
-        """Resolve a translation model alias ('0.8b', '2b', '8b') or HF repo ID."""
         if not model or not model.strip():
             return DEFAULT_TRANSLATE_MODEL
         key = model.strip()
@@ -42,7 +43,6 @@ class TranslationService:
 
     @staticmethod
     def normalize_target_lang(target_lang: str) -> str:
-        """Map user-facing language codes to PLaMo 3 lowercase codes."""
         key = target_lang.strip().lower()
         return LANG_CODE_MAP.get(key, key)
 
@@ -66,28 +66,39 @@ class TranslationService:
         return round(time.perf_counter() - t0, 2)
 
     def switch_model(self, model: str) -> tuple[str, float]:
-        """Switch and load a PLaMo 3 Translate MLX model under the GPU lock."""
         resolved = self.resolve_model_id(model)
         with self._lock:
-            load_time = self._ensure_loaded_unlocked(resolved)
-            return self.model_id, load_time
+            return self.model_id, self._ensure_loaded_unlocked(resolved)
 
     @staticmethod
     def _chunk_text(text: str, max_chars: int = 1200) -> list[str]:
-        """Split long transcripts into manageable chunks at sentence/newline boundaries."""
-        if len(text) <= max_chars:
-            return [text]
+        """Split text into chunks strictly <= max_chars (handles space-less CJK too)."""
+        max_chars = max(1, int(max_chars))
+        stripped = text.strip()
+        if not stripped:
+            return []
+        if len(stripped) <= max_chars:
+            return [stripped]
+
         chunks: list[str] = []
         current: list[str] = []
         cur_len = 0
-        for part in text.replace("\n", "\n ").split(" "):
-            if cur_len + len(part) + 1 > max_chars and current:
+        for token in stripped.replace("\n", "\n ").split(" "):
+            if not token:
+                continue
+            if len(token) > max_chars:
+                if current:
+                    chunks.append(" ".join(current).strip())
+                    current, cur_len = [], 0
+                chunks.extend(
+                    token[i : i + max_chars] for i in range(0, len(token), max_chars)
+                )
+            elif current and cur_len + len(token) + 1 > max_chars:
                 chunks.append(" ".join(current).strip())
-                current = [part]
-                cur_len = len(part)
+                current, cur_len = [token], len(token)
             else:
-                current.append(part)
-                cur_len += len(part) + 1
+                cur_len += len(token) + (1 if current else 0)
+                current.append(token)
         if current:
             chunks.append(" ".join(current).strip())
         return [c for c in chunks if c]
@@ -99,7 +110,6 @@ class TranslationService:
         source_lang: str | None = None,
         model: str | None = None,
     ) -> dict[str, Any]:
-        """Translate text into target_lang and return translated text with timing."""
         if not text.strip():
             return {
                 "text": "",
@@ -127,18 +137,19 @@ class TranslationService:
                     [{"role": "user", "content": chunk}],
                     **kwargs,
                 )
-                translated = generate(
-                    self._model,
-                    self._tokenizer,
-                    prompt=prompt,
-                    max_tokens=2048,
-                    sampler=self._sampler,
+                out_parts.append(
+                    generate(
+                        self._model,
+                        self._tokenizer,
+                        prompt=prompt,
+                        max_tokens=2048,
+                        sampler=self._sampler,
+                    ).strip()
                 )
-                out_parts.append(translated.strip())
 
             result_text = "\n".join(out_parts).strip()
             if norm_target == "zh-hant":
-                result_text = self._cc.convert(result_text)
+                result_text = self._cc_cached(result_text)
 
             return {
                 "text": result_text,

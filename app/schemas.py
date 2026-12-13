@@ -59,6 +59,7 @@ class JobResponse(BaseModel):
     load_time_s: float | None = None
     infer_time_s: float | None = None
     translate_time_s: float | None = None
+    proofread_time_s: float | None = None
     generation_tps: float | None = None
     text: str | None = None
     translated_text: str | None = None
@@ -66,6 +67,7 @@ class JobResponse(BaseModel):
     txt_path: str | None = None
     json_path: str | None = None
     srt_path: str | None = None
+    cleaned_srt_path: str | None = None
     error: str | None = None
 
 
