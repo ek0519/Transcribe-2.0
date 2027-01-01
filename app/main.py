@@ -79,6 +79,7 @@ async def lifespan(app: FastAPI):
     app.state.subtitle_broadcaster = subtitle_broadcaster
     app.state.obs_stream_service = obs_stream_service
     app.state.job_service = job_service
+    app.state.srt_proofread_service = srt_proofread_service
     app.state.meeting_summary_service = meeting_summary_service
     app.state.meeting_service = meeting_service
     try:

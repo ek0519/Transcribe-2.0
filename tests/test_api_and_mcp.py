@@ -253,6 +253,28 @@ def test_unknown_job_returns_404(client: TestClient) -> None:
     )
 
 
+def test_proofread_transcript_endpoint(client: TestClient) -> None:
+    class _StubProofreadService:
+        def proofread_transcript(self, text: str, **kwargs: Any) -> dict[str, Any]:
+            return {
+                "text": f"## 潤稿結果\n\n{text}\n",
+                "llm_model": "stub-llm",
+                "proofread_time_s": 0.12,
+                "chunks_count": 1,
+            }
+
+    app.state.srt_proofread_service = _StubProofreadService()
+    resp = client.post(
+        "/api/v1/transcripts/proofread",
+        json={"text": "大家好今天來聊 AI", "title": "AI 講座", "language": "zh"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["llm_model"] == "stub-llm"
+    assert body["chunks_count"] == 1
+    assert "## 潤稿結果" in body["text"]
+
+
 def test_fastmcp_tool_parity() -> None:
     tools = asyncio.run(mcp.list_tools())
     tool_names = {tool.name for tool in tools}
@@ -265,5 +287,6 @@ def test_fastmcp_tool_parity() -> None:
         "transcribe_file_srt",
         "transcribe_file",
         "translate_text",
+        "proofread_transcript",
     }
     assert expected.issubset(tool_names)

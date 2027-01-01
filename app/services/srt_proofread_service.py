@@ -28,6 +28,58 @@ _PROOFREAD_SYSTEM_PROMPT = """你是一位專業的字幕校對員。請校對�
 5. 只輸出校對後的 `編號|字幕文字` 清單，不要加上任何解釋或額外文字。"""
 
 
+_TRANSCRIPT_PROOFREAD_SYSTEM_PROMPT = """你是一位專業的逐字稿編輯。請將以下語音辨識（ASR）初稿潤稿為結構清楚、通順易讀的 Markdown 文章：
+1. 依上下文修正同音錯字、品牌與專有名詞；若使用繁體中文，請採用台灣慣用詞彙與全形標點。
+2. 去除口語贅詞、結巴與明顯的雜訊幻覺，但嚴格保留講者原有的論點、數據與細節，切勿憑空編造內容。
+3. 將口語中文數字適度統一為清晰易讀的阿拉伯數字，適當分段並加上 Markdown 小標題（##）。
+4. 若指定了目標輸出語言（target_lang），請一併流暢翻譯為該語言。
+5. 只輸出潤稿後的完整 Markdown 內容，不要加上前言或額外說明。"""
+
+
+def _chunk_plain_text(text: str, max_chars: int = 2500) -> list[str]:
+    """Split long transcripts cleanly at paragraph/sentence boundaries."""
+    cleaned = text.strip()
+    if not cleaned:
+        return []
+    if len(cleaned) <= max_chars:
+        return [cleaned]
+    chunks: list[str] = []
+    cur = ""
+    for para in cleaned.splitlines():
+        para = para.strip()
+        if not para:
+            continue
+        if len(para) > max_chars:
+            if cur:
+                chunks.append(cur)
+                cur = ""
+            sent_buf = ""
+            for sent in re.split(r"(?<=[。！？.!?])\s*", para):
+                sent = sent.strip()
+                if not sent:
+                    continue
+                if len(sent) > max_chars:
+                    if sent_buf:
+                        chunks.append(sent_buf)
+                        sent_buf = ""
+                    chunks.extend(sent[i : i + max_chars] for i in range(0, len(sent), max_chars))
+                elif sent_buf and len(sent_buf) + len(sent) > max_chars:
+                    chunks.append(sent_buf)
+                    sent_buf = sent
+                else:
+                    sent_buf = f"{sent_buf}{sent}" if not sent_buf or "\u4e00" <= sent_buf[-1] <= "\u9fff" else f"{sent_buf} {sent}"
+            if sent_buf:
+                chunks.append(sent_buf)
+        elif cur and len(cur) + 1 + len(para) > max_chars:
+            chunks.append(cur)
+            cur = para
+        else:
+            cur = f"{cur}\n{para}".strip()
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
 def _run_coro(coro_factory: Any) -> Any:
     try:
         asyncio.get_running_loop()
@@ -153,6 +205,73 @@ class SrtProofreadService:
                     "proofread_time_s": round(time.perf_counter() - t0, 2),
                     "llm_model": model_name,
                     "cues_count": len(merged),
+                }
+            finally:
+                await _close_client(client)
+
+        return _run_coro(_run)
+
+    def proofread_transcript(
+        self,
+        text: str,
+        *,
+        title: str | None = None,
+        language: str = "zh",
+        target_lang: str | None = None,
+        llm_model: str | None = None,
+        custom_instructions: str | None = None,
+        chunk_chars: int = 2500,
+    ) -> dict[str, Any]:
+        """Proofread (and optionally translate) a raw transcript into structured Markdown.
+
+        Raises RuntimeError when no OpenAI-compatible LLM endpoint is configured.
+        """
+        if not self.is_configured:
+            raise RuntimeError(
+                "尚未設定 OpenAI 相容 LLM（請於 .env 設定 MEETING_LLM_BASE_URL 或 MEETING_LLM_API_KEY）"
+            )
+        chunks = _chunk_plain_text(text, max_chars=max(200, int(chunk_chars)))
+        if not chunks:
+            return {
+                "text": "",
+                "llm_model": (llm_model or "").strip() or self._default_model,
+                "proofread_time_s": 0.0,
+                "chunks_count": 0,
+            }
+
+        model_name = (llm_model or "").strip() or self._default_model
+        system_prompt = _TRANSCRIPT_PROOFREAD_SYSTEM_PROMPT
+        if custom_instructions and custom_instructions.strip():
+            system_prompt = f"{system_prompt}\n\n額外指示：\n{custom_instructions.strip()}"
+
+        meta_lines = [f"來源語言: {language}"]
+        if title and title.strip():
+            meta_lines.append(f"標題: {title.strip()}")
+        if target_lang and target_lang.strip():
+            meta_lines.append(f"目標輸出語言: {target_lang.strip()}")
+        meta_header = "\n".join(meta_lines)
+
+        async def _run() -> dict[str, Any]:
+            t0 = time.perf_counter()
+            client = self._build_client()
+            try:
+                parts: list[str] = []
+                for chunk in chunks:
+                    resp = await client.chat.completions.create(
+                        model=model_name,
+                        temperature=0,
+                        messages=[
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": f"{meta_header}\n\n{chunk}"},
+                        ],
+                    )
+                    out = (resp.choices[0].message.content or "").strip()
+                    parts.append(out or chunk)
+                return {
+                    "text": "\n\n".join(parts).strip() + "\n",
+                    "llm_model": model_name,
+                    "proofread_time_s": round(time.perf_counter() - t0, 2),
+                    "chunks_count": len(chunks),
                 }
             finally:
                 await _close_client(client)

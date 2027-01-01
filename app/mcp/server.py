@@ -331,6 +331,53 @@ async def translate_text(
 
 
 @mcp.tool()
+async def proofread_transcript(
+    text: str | None = None,
+    file_path: str | None = None,
+    title: str | None = None,
+    language: str = DEFAULT_LANGUAGE,
+    target_lang: str | None = None,
+    llm_model: str | None = None,
+    custom_instructions: str | None = None,
+    save_output: bool = False,
+) -> dict[str, Any]:
+    """Proofread (and optionally translate) a raw transcript into structured Markdown using the configured OpenAI-compatible LLM.
+
+    Provide either `text` or `file_path`. When `file_path` is provided and `save_output=True`,
+    also writes `<stem>.proofread.md` next to the source file.
+    """
+    if (not text or not text.strip()) and not file_path:
+        raise ValueError("必須提供 text 或 file_path")
+
+    src_path: Path | None = None
+    raw_text = text or ""
+    if file_path:
+        src_path = Path(file_path).expanduser().resolve()
+        if not src_path.exists():
+            raise FileNotFoundError(f"找不到檔案: {src_path}")
+        raw_text = src_path.read_text(encoding="utf-8")
+        if not title:
+            title = src_path.stem
+
+    pr_svc = _get_srt_proofread_service()
+    res = await asyncio.to_thread(
+        pr_svc.proofread_transcript,
+        raw_text,
+        title=title,
+        language=language,
+        target_lang=target_lang,
+        llm_model=llm_model,
+        custom_instructions=custom_instructions,
+    )
+    output_path: str | None = None
+    if save_output and src_path is not None:
+        out = src_path.with_suffix(".proofread.md")
+        out.write_text(res["text"], encoding="utf-8")
+        output_path = str(out)
+    return {**res, "output_path": output_path}
+
+
+@mcp.tool()
 async def summarize_meeting_file(
     file_path: str,
     title: str | None = None,

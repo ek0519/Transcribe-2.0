@@ -113,3 +113,42 @@ def test_parse_and_render_srt_roundtrip() -> None:
     cues = parse_srt_cues(SAMPLE_SRT)
     assert len(cues) == 2
     assert render_srt_cues(cues) == SAMPLE_SRT
+
+
+def test_proofread_transcript_raises_when_unconfigured() -> None:
+    svc = SrtProofreadService(base_url="https://api.openai.com/v1", api_key="")
+    with pytest.raises(RuntimeError):
+        svc.proofread_transcript("測試逐字稿", language="zh")
+
+
+def test_proofread_transcript_chunks_and_returns_markdown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[dict[str, Any]] = []
+    clients: list[_FakeClient] = []
+
+    def _factory(base_url: str, api_key: str) -> _FakeClient:
+        c = _FakeClient(base_url, api_key, "## 小標\n\n潤稿後的文字。", calls)
+        clients.append(c)
+        return c
+
+    monkeypatch.setattr(sps_mod, "AsyncOpenAI", _factory)
+
+    svc = SrtProofreadService(
+        base_url="http://127.0.0.1:8317/v1",
+        api_key="",
+        default_model="gpt-6.1-terra",
+    )
+    res = svc.proofread_transcript(
+        "第一段。" * 80,
+        title="測試講座",
+        language="zh",
+        target_lang="zh-TW",
+        chunk_chars=200,
+    )
+    assert res["chunks_count"] >= 2
+    assert res["llm_model"] == "gpt-6.1-terra"
+    assert "## 小標" in res["text"]
+    assert clients[0].closed is True
+    assert "測試講座" in calls[0]["messages"][1]["content"]
+    assert "zh-TW" in calls[0]["messages"][1]["content"]

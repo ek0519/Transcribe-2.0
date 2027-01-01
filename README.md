@@ -198,6 +198,8 @@ curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=srt"
 curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=cleaned_srt"
 ```
 
+- **逐字稿文章潤稿（`POST /api/v1/transcripts/proofread` / MCP `proofread_transcript`）**：複用同一個 `.env` OpenAI 相容端點，將純文字或本機逐字稿檔（`.txt`）分段潤稿為含小標題的繁體中文／多語系 Markdown 文章（可傳 `file_path` 與 `save_output=true` 另存 `.proofread.md`）。
+
 ---
 
 ## 5. 會議錄音與 AI 摘要（`/meetings`）
