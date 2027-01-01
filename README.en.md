@@ -198,6 +198,8 @@ curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=srt"
 curl -O "http://127.0.0.1:8000/api/v1/jobs/<JOB_ID>/download?format=cleaned_srt"
 ```
 
+- **Transcript Article Proofreading (`POST /api/v1/transcripts/proofread` / MCP `proofread_transcript`)**: Reuses the same `.env` OpenAI-compatible endpoint to chunk and polish raw transcript text or a local file into structured Markdown with headings (pass `file_path` + `save_output=true` to write `<stem>.proofread.md`).
+
 ---
 
 ## 5. Meeting Recording & AI Summarization (`/meetings`)

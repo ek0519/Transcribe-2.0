@@ -11,6 +11,8 @@ from app.schemas import (
     HealthResponse,
     ModelSwitchRequest,
     ModelSwitchResponse,
+    TranscriptProofreadRequest,
+    TranscriptProofreadResponse,
     YouTubeInfoRequest,
     YouTubeInfoResponse,
 )
@@ -61,6 +63,28 @@ def youtube_info(req: YouTubeInfoRequest, request: Request) -> YouTubeInfoRespon
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"無法取得 YouTube 資訊: {exc}") from exc
     return YouTubeInfoResponse(**info)
+
+
+@router.post("/transcripts/proofread", response_model=TranscriptProofreadResponse)
+def proofread_transcript_endpoint(
+    req: TranscriptProofreadRequest, request: Request
+) -> TranscriptProofreadResponse:
+    """Proofread (and optionally translate) raw transcript text into structured Markdown."""
+    pr_service = request.app.state.srt_proofread_service
+    try:
+        res = pr_service.proofread_transcript(
+            req.text,
+            title=req.title,
+            language=req.language,
+            target_lang=req.target_lang,
+            llm_model=req.llm_model,
+            custom_instructions=req.custom_instructions,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"潤稿失敗: {exc}") from exc
+    return TranscriptProofreadResponse(**res)
 
 
 class ObsStreamStartRequest(BaseModel):

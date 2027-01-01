@@ -88,6 +88,22 @@ class HealthResponse(BaseModel):
     available_translate_aliases: dict[str, str] = Field(default_factory=dict)
 
 
+class TranscriptProofreadRequest(BaseModel):
+    text: str = Field(..., min_length=1, description="Raw transcript text to proofread into structured Markdown")
+    title: str | None = Field(None, description="Optional title/context to help fix proper nouns")
+    language: str = Field("zh", description="Source transcript language code (e.g. zh, en, ja, ko)")
+    target_lang: str | None = Field(None, description="Optional target output language (e.g. zh-TW, en, ja)")
+    llm_model: str | None = Field(None, description="Optional OpenAI-compatible LLM model override")
+    custom_instructions: str | None = Field(None, description="Optional extra proofreading instructions")
+
+
+class TranscriptProofreadResponse(BaseModel):
+    text: str
+    llm_model: str
+    proofread_time_s: float
+    chunks_count: int
+
+
 class MeetingStatus(str, Enum):
     recording = "recording"
     merging = "merging"
