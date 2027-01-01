@@ -553,6 +553,7 @@ function SubtitlesControlPage() {
   const modelLabels: Record<string, string> = {
     "2b": "2B BF16",
     nano: "Nano BF16",
+    tinyasr: "TinyASR (CPU ~35MB)",
   }
 
   const langLabels: Record<string, string> = {
@@ -688,6 +689,7 @@ function SubtitlesControlPage() {
                   <SelectGroup>
                     <SelectItem value="2b">2B BF16</SelectItem>
                     <SelectItem value="nano">Nano BF16</SelectItem>
+                    <SelectItem value="tinyasr">TinyASR (CPU ~35MB)</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>

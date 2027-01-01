@@ -36,6 +36,7 @@ export interface MeetingsMessages {
     fieldAsrModel: string
     asr2b: string
     asrNano: string
+    asrTinyasr: string
     fieldLanguage: string
     langZhTw: string
     langZhCn: string
@@ -163,6 +164,7 @@ const ZH_TW: MeetingsMessages = {
     fieldAsrModel: "語音辨識模型 (ASR)",
     asr2b: "2B BF16（高精度，預設）",
     asrNano: "Nano BF16（極速）",
+    asrTinyasr: "TinyASR（CPU 極輕量 ~35MB）",
     fieldLanguage: "主要語言",
     langZhTw: "中文（繁體）",
     langZhCn: "中文（簡體）",
@@ -296,6 +298,7 @@ const EN: MeetingsMessages = {
     fieldAsrModel: "ASR Model",
     asr2b: "2B BF16 (High accuracy, default)",
     asrNano: "Nano BF16 (Fastest)",
+    asrTinyasr: "TinyASR (CPU lightweight ~35MB)",
     fieldLanguage: "Primary Language",
     langZhTw: "Traditional Chinese",
     langZhCn: "Simplified Chinese",
@@ -431,6 +434,7 @@ const JA: MeetingsMessages = {
     fieldAsrModel: "音声認識モデル (ASR)",
     asr2b: "2B BF16（高精度・既定）",
     asrNano: "Nano BF16（高速）",
+    asrTinyasr: "TinyASR（CPU 超軽量 ~35MB）",
     fieldLanguage: "主な言語",
     langZhTw: "中国語（繁体字）",
     langZhCn: "中国語（簡体字）",

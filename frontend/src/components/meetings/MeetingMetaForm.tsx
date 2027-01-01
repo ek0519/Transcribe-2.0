@@ -82,7 +82,7 @@ export function MeetingMetaForm({
           <Select
             value={values.asrModel}
             onValueChange={(val) => {
-              if (val === "2b" || val === "nano") {
+              if (val === "2b" || val === "nano" || val === "tinyasr") {
                 onChange({ asrModel: val })
               }
             }}
@@ -94,6 +94,7 @@ export function MeetingMetaForm({
               <SelectGroup>
                 <SelectItem value="2b">{m.capture.asr2b}</SelectItem>
                 <SelectItem value="nano">{m.capture.asrNano}</SelectItem>
+                <SelectItem value="tinyasr">{m.capture.asrTinyasr}</SelectItem>
               </SelectGroup>
             </SelectContent>
           </Select>

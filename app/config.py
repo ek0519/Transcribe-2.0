@@ -27,6 +27,7 @@ MEETING_LLM_MODEL = os.getenv("MEETING_LLM_MODEL") or "gpt-6.1-terra"
 MODEL_ALIASES: dict[str, str] = {
     "2b": "mlx-community/cohere-transcribe-2.0-bf16",
     "nano": "mlx-community/cohere-transcribe-2.0-nano-bf16",
+    "tinyasr": "TelegramMessenger/TinyASR",
 }
 
 DEFAULT_MODEL = "2b"

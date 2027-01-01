@@ -11,13 +11,37 @@ from opencc import OpenCC
 
 from app.config import OUTPUT_DIR
 
-_SRT_CLAUSE_RE = re.compile(r"[^。？！，、；,.?!;]+[。？！，、；,.?!;]*")
+_SRT_CLAUSE_RE = re.compile(r"[^。？！，、；,.?!;]+[。？！，、；,.?!;]*|[。？！，、；,.?!;]+")
 _CJK_PUNCT = frozenset("，。？！、；：")
 
 
 def _ends_with_cjk(text: str) -> bool:
     ch = text[-1]
     return "\u4e00" <= ch <= "\u9fff" or ch in _CJK_PUNCT
+
+
+def _wrap_oversized_part(part: str, max_chars: int) -> list[str]:
+    """Wrap an oversized clause on word boundaries when spaces exist; hard-slice otherwise."""
+    if " " not in part:
+        return [part[i : i + max_chars] for i in range(0, len(part), max_chars)]
+    chunks: list[str] = []
+    buf = ""
+    for word in part.split():
+        if len(word) > max_chars:
+            if buf:
+                chunks.append(buf)
+                buf = ""
+            chunks.extend(word[i : i + max_chars] for i in range(0, len(word), max_chars))
+        elif not buf:
+            buf = word
+        elif len(buf) + 1 + len(word) <= max_chars:
+            buf = f"{buf} {word}"
+        else:
+            chunks.append(buf)
+            buf = word
+    if buf:
+        chunks.append(buf)
+    return chunks
 
 
 class TranscriptService:
@@ -95,7 +119,7 @@ class TranscriptService:
             if len(p) <= max_chars:
                 parts.append(p)
             else:
-                parts.extend(p[i : i + max_chars] for i in range(0, len(p), max_chars))
+                parts.extend(_wrap_oversized_part(p, max_chars))
 
         grouped: list[str] = []
         buf = ""

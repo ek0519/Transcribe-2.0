@@ -10,6 +10,7 @@ Local real-time speech-to-text and bilingual subtitle system for **Apple Silicon
 | :--- | :--- | :--- |
 | **ASR (High Accuracy)** | [`mlx-community/cohere-transcribe-2.0-bf16`](https://huggingface.co/mlx-community/cohere-transcribe-2.0-bf16) | 2B model; default for batch transcription, media-to-`.srt`, and OBS ASR-only mode |
 | **ASR (Low Latency)** | [`mlx-community/cohere-transcribe-2.0-nano-bf16`](https://huggingface.co/mlx-community/cohere-transcribe-2.0-nano-bf16) | Fast lightweight model; default for Chrome Extension and live subtitles with translation |
+| **ASR (Ultra-Light CPU)** | [`TelegramMessenger/TinyASR`](https://github.com/dkaraush/tinyasr) (via `tinyasr-kit`) | INT4 Zipformer (~35 MB/lang, CPU-only, auto-downloaded on first use); selectable as `tinyasr` |
 | **Real-Time Translation (Default)** | [`pfnet/plamo-3-translate-0.8b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-0.8b-MLX-4bit) | 0.8B 4-bit MLX translation model; default for low-latency bilingual subtitles |
 | **Real-Time Translation (Optional)** | [`pfnet/plamo-3-translate-2b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-2b-MLX-4bit) / [`8b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-8b-MLX-4bit) | 2B (balanced) / 8B (high quality) 4-bit MLX models, selectable in Extension, Web UI, REST & MCP |
 | **Voice Activity Detection** | `Silero VAD` | Speech endpointing for real-time streaming and `.srt` timestamp segmentation |

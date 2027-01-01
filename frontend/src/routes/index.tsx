@@ -420,6 +420,7 @@ function LiveTranscribePage() {
   const modelLabels: Record<string, string> = {
     nano: copy.modelNano,
     "2b": copy.model2b,
+    tinyasr: copy.modelTinyasr,
   }
 
   const languageLabels: Record<string, string> = {
@@ -547,6 +548,7 @@ function LiveTranscribePage() {
                   <SelectGroup>
                     <SelectItem value="nano">{copy.modelNano}</SelectItem>
                     <SelectItem value="2b">{copy.model2b}</SelectItem>
+                    <SelectItem value="tinyasr">{copy.modelTinyasr}</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>

@@ -16,6 +16,7 @@ dependencies = [
     "opencc-python-reimplemented>=0.1.7",
     "python-multipart>=0.0.9",
     "scalar-fastapi>=1.0.0",
+    "tinyasr-kit>=0.1.0",
     "uvicorn[standard]>=0.30.0",
     "yt-dlp>=2025.0.0",
 ]
