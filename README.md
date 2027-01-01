@@ -10,6 +10,7 @@
 | :--- | :--- | :--- |
 | **語音辨識（高精準）** | [`mlx-community/cohere-transcribe-2.0-bf16`](https://huggingface.co/mlx-community/cohere-transcribe-2.0-bf16) | 2B 參數，預設用於批次轉錄、影音轉 `.srt` 與 OBS 純字幕模式 |
 | **語音辨識（低延遲）** | [`mlx-community/cohere-transcribe-2.0-nano-bf16`](https://huggingface.co/mlx-community/cohere-transcribe-2.0-nano-bf16) | 輕量高速版，預設用於 Chrome 擴充功能與開啟翻譯時的即時字幕 |
+| **語音辨識（極輕量 CPU）** | [`TelegramMessenger/TinyASR`](https://github.com/dkaraush/tinyasr)（透過 `tinyasr-kit`） | INT4 Zipformer，單語模型僅 ~35 MB、免 GPU，可選 `tinyasr` 切換（首次使用自動下載） |
 | **即時雙語翻譯（預設）** | [`pfnet/plamo-3-translate-0.8b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-0.8b-MLX-4bit) | 0.8B 4-bit MLX 翻譯模型，預設用於低延遲多語系即時互譯 |
 | **即時雙語翻譯（選用）** | [`pfnet/plamo-3-translate-2b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-2b-MLX-4bit) / [`8b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-8b-MLX-4bit) | 2B（平衡）／8B（高品質）4-bit MLX 翻譯模型，可於擴充功能、Web UI、REST/MCP 切換 |
 | **語音切段（VAD）** | `Silero VAD` | 語音活動偵測，負責即時收音斷句與 `.srt` 時間軸切分 |

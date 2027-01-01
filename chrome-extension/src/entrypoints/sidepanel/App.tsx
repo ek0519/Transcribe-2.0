@@ -367,6 +367,7 @@ export function App() {
             >
               <option value="nano">{t.modelNano}</option>
               <option value="2b">{t.model2B}</option>
+              <option value="tinyasr">{t.modelTinyASR}</option>
             </select>
           </label>
 

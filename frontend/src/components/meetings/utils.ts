@@ -7,7 +7,7 @@ export type PrimaryLanguageOption = "zh-TW" | "zh-CN" | "en" | "ja" | "ko"
 export interface MeetingFormValues {
   title: string
   meetingTime: string
-  asrModel: "2b" | "nano"
+  asrModel: "2b" | "nano" | "tinyasr"
   primaryLang: PrimaryLanguageOption
   llmModel: string
   customInstructions: string

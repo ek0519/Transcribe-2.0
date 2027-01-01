@@ -14,6 +14,7 @@ export interface LiveTranslations {
     modelLabel: string
     modelNano: string
     model2b: string
+    modelTinyasr: string
     languageLabel: string
     tcLabel: string
     translateToLabel: string
@@ -90,6 +91,7 @@ const LIVE_TRANSLATIONS: Record<Locale, LiveTranslations> = {
       modelLabel: "ASR 模型",
       modelNano: "Nano BF16 (極速)",
       model2b: "2B BF16 (高精度)",
+      modelTinyasr: "TinyASR (CPU 極輕量 ~35MB)",
       languageLabel: "語音語言",
       tcLabel: "繁體中文 (s2tw)",
       translateToLabel: "即時翻譯",
@@ -164,6 +166,7 @@ const LIVE_TRANSLATIONS: Record<Locale, LiveTranslations> = {
       modelLabel: "ASR Model",
       modelNano: "Nano BF16 (Fast)",
       model2b: "2B BF16 (Accurate)",
+      modelTinyasr: "TinyASR (CPU Lightweight ~35MB)",
       languageLabel: "Spoken Language",
       tcLabel: "Traditional Chinese (s2tw)",
       translateToLabel: "Translate To",
@@ -238,6 +241,7 @@ const LIVE_TRANSLATIONS: Record<Locale, LiveTranslations> = {
       modelLabel: "ASR モデル",
       modelNano: "Nano BF16 (高速)",
       model2b: "2B BF16 (高精度)",
+      modelTinyasr: "TinyASR (CPU 超軽量 ~35MB)",
       languageLabel: "音声言語",
       tcLabel: "繁体字中国語 (s2tw)",
       translateToLabel: "リアルタイム翻訳",

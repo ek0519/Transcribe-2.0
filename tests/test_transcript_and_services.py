@@ -140,6 +140,20 @@ class TestTranscriptService:
         for i in range(1, len(cues)):
             assert cues[i]["start"] == pytest.approx(cues[i - 1]["end"])
 
+    def test_split_segment_for_srt_english_wraps_on_word_boundaries(self) -> None:
+        text = "Now Evan just showed you a few of the factories that build software here at GitHub."
+        cues = TranscriptService.split_segment_for_srt(text, 0.0, 8.0, max_chars=42)
+        for cue in cues:
+            assert len(cue["text"]) <= 42
+        # No English word should be split mid-word (e.g. "fact" / "ories")
+        assert [c["text"] for c in cues] == [
+            "Now Evan just showed you a few of the",
+            "factories that build software here at",
+            "GitHub.",
+        ]
+        assert cues[0]["start"] == pytest.approx(0.0)
+        assert cues[-1]["end"] == pytest.approx(8.0)
+
     def test_split_segment_for_srt_hard_wrap_without_punctuation(self) -> None:
         text = "abcdefghijklmnopqrstuvwxyz"
         cues = TranscriptService.split_segment_for_srt(text, start=0.0, end=26.0, max_chars=10)
@@ -208,9 +222,42 @@ class TestModelService:
         assert ModelService.resolve_model("2B") == MODEL_ALIASES["2b"]
         assert ModelService.resolve_model("nano") == MODEL_ALIASES["nano"]
         assert ModelService.resolve_model("NANO") == MODEL_ALIASES["nano"]
+        assert ModelService.resolve_model("tinyasr") == MODEL_ALIASES["tinyasr"]
+        assert ModelService.resolve_model("TINYASR") == MODEL_ALIASES["tinyasr"]
 
         raw_id = "mlx-community/cohere-transcribe-custom-4bit"
         assert ModelService.resolve_model(raw_id) == raw_id
+
+    def test_tinyasr_language_mapping_and_transcribe(self, tmp_path: Path) -> None:
+        from app.services.model_service import TINYASR_MODEL_ID, resolve_tinyasr_language
+
+        assert resolve_tinyasr_language("zh") == "zh-Hant"
+        assert resolve_tinyasr_language("zh-TW") == "zh-Hant"
+        assert resolve_tinyasr_language("zh-CN") == "zh-Hans"
+        assert resolve_tinyasr_language("en") == "en"
+        assert resolve_tinyasr_language("ja") == "ja"
+
+        fake_seg = MagicMock(text="你好世界", start=0.0, end=1.5)
+        fake_result = MagicMock(text="你好世界", language="zh-Hant", segments=[fake_seg])
+        fake_transcriber = MagicMock()
+        fake_transcriber.transcribe.return_value = fake_result
+
+        svc = ModelService()
+        svc._tinyasr = fake_transcriber
+        svc._active_model_id = TINYASR_MODEL_ID
+
+        out = svc.transcribe(tmp_path / "dummy.wav", model_arg="tinyasr", language="zh")
+        assert out["model"] == TINYASR_MODEL_ID
+        assert out["text"] == "你好世界"
+        assert out["segments"] == [{"text": "你好世界", "start": 0.0, "end": 1.5}]
+        fake_transcriber.transcribe.assert_called_once_with(str(tmp_path / "dummy.wav"), language="zh-Hant")
+
+        import numpy as np
+
+        arr = np.zeros(1600, dtype=np.float32)
+        arr_out = svc.transcribe_array(arr, model_arg="tinyasr", language="en")
+        assert arr_out["model"] == TINYASR_MODEL_ID
+        assert arr_out["text"] == "你好世界"
 
 
 # ---------------------------------------------------------------------------

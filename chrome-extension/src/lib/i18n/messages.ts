@@ -36,6 +36,7 @@ export interface Messages {
   asrModel: string;
   modelNano: string;
   model2B: string;
+  modelTinyASR: string;
   translateModel: string;
   translateModel08B: string;
   translateModel2B: string;
@@ -119,6 +120,7 @@ const EN: Messages = {
   asrModel: 'ASR Model',
   modelNano: 'Cohere Transcribe 2.0 Nano (Fast)',
   model2B: 'Cohere Transcribe 2.0 2B (High Accuracy)',
+  modelTinyASR: 'TinyASR (CPU Lightweight ~35MB)',
   translateModel: 'Translation Model',
   translateModel08B: 'PLaMo 3 Translate 0.8B MLX (Default · Fast)',
   translateModel2B: 'PLaMo 3 Translate 2B MLX (Balanced)',
@@ -199,6 +201,7 @@ const ZH_TW: Messages = {
   asrModel: '語音模型 (ASR Model)',
   modelNano: 'Cohere Transcribe 2.0 Nano (極速)',
   model2B: 'Cohere Transcribe 2.0 2B (高精度)',
+  modelTinyASR: 'TinyASR (CPU 極輕量 ~35MB)',
   translateModel: '翻譯模型 (Translation Model)',
   translateModel08B: 'PLaMo 3 Translate 0.8B MLX (預設・極速)',
   translateModel2B: 'PLaMo 3 Translate 2B MLX (平衡)',
@@ -279,6 +282,7 @@ const JA: Messages = {
   asrModel: '音声認識モデル (ASR)',
   modelNano: 'Cohere Transcribe 2.0 Nano (高速)',
   model2B: 'Cohere Transcribe 2.0 2B (高精度)',
+  modelTinyASR: 'TinyASR (CPU 超軽量 ~35MB)',
   translateModel: '翻訳モデル (Translation Model)',
   translateModel08B: 'PLaMo 3 Translate 0.8B MLX (既定・高速)',
   translateModel2B: 'PLaMo 3 Translate 2B MLX (バランス)',
