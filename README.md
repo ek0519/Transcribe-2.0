@@ -15,6 +15,16 @@
 | **即時雙語翻譯（選用）** | [`pfnet/plamo-3-translate-2b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-2b-MLX-4bit) / [`8b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-8b-MLX-4bit) | 2B（平衡）／8B（高品質）4-bit MLX 翻譯模型，可於擴充功能、Web UI、REST/MCP 切換 |
 | **語音切段（VAD）** | `Silero VAD` | 語音活動偵測，負責即時收音斷句與 `.srt` 時間軸切分 |
 
+### 推薦場景與模型選擇
+
+| 使用場景 | 推薦 ASR 模型 | 推薦翻譯／潤稿 | 選擇原因（依實測結果） |
+| :--- | :--- | :--- | :--- |
+| **乾淨棚錄／訪談／YouTube 技術演講轉 `.srt`** | `tinyasr` | 選用 `.env` LLM 自動潤稿（`.cleaned.srt`） | 僅 ~35 MB、純 CPU 速度達 **74×–108× 即時**，時間軸中位誤差 **< 0.5 秒**；英文與純中文辨識準確度皆不輸 `2b`，搭配 LLM 潤稿可再修掉專有名詞同音誤差 |
+| **現場收音／空間殘響／講道／會議錄音** | `2b` | 建議搭配 `.env` LLM 潤稿／會議摘要 | 抗噪與語意完整性明顯優於 `tinyasr`（46 分鐘現場講道實測潤稿後保留 **78.4%** 內容 vs `tinyasr` 僅 50.8%），避免雜訊與幻覺導致掉字 |
+| **Chrome 擴充功能／OBS 即時雙語字幕** | `nano` | `plamo-3-translate-0.8b-MLX-4bit` | 預設低延遲組合；`0.8b` 翻譯吞吐較 `2b` 快 ~3 倍、較 `8b` 快 ~8.5 倍，最適合即時串流 |
+| **即時字幕（純 ASR，不翻譯）** | `2b`（或 `tinyasr`） | 無 | `2b` 準確度穩定；若想節省 Apple Silicon 統一記憶體／免佔 GPU 可改選 `tinyasr` |
+| **長影片離線轉繁體中文文章** | 視音質選 `tinyasr` 或 `2b` | 有 LLM：直接潤稿翻譯<br>全離線：`plamo-3-translate-2b`（平衡）或 `8b`（高品質） | 若有設定 OpenAI 相容端點，交由 LLM 翻譯潤稿最快且能一併修正 ASR 專有名詞；全離線環境則 `2b` 最平衡 |
+
 > [!TIP]
 > **不會用 GitHub？直接複製下面這段給你的 AI 助手（如 Antigravity、Cursor、Claude Code）即可自動安裝：**
 > ```text

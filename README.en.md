@@ -15,6 +15,16 @@ Local real-time speech-to-text and bilingual subtitle system for **Apple Silicon
 | **Real-Time Translation (Optional)** | [`pfnet/plamo-3-translate-2b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-2b-MLX-4bit) / [`8b-MLX-4bit`](https://huggingface.co/pfnet/plamo-3-translate-8b-MLX-4bit) | 2B (balanced) / 8B (high quality) 4-bit MLX models, selectable in Extension, Web UI, REST & MCP |
 | **Voice Activity Detection** | `Silero VAD` | Speech endpointing for real-time streaming and `.srt` timestamp segmentation |
 
+### Recommended Models by Scenario
+
+| Scenario | Recommended ASR | Translation / Proofreading | Why (Based on Benchmarks) |
+| :--- | :--- | :--- | :--- |
+| **Clean studio / interviews / tech talks to `.srt`** | `tinyasr` | Optional `.env` LLM proofreading (`.cleaned.srt`) | Only ~35 MB, CPU-only at **74×–108× realtime**, median timestamp error **< 0.5s**; matches or beats `2b` on clean EN/zh-TW audio, and LLM proofreading fixes proper-noun homophones |
+| **Live room audio / reverb / sermons / meetings** | `2b` | Recommended `.env` LLM proofreading / meeting summary | Far stronger noise robustness and completeness than `tinyasr` (46-min live sermon kept **78.4%** content after LLM proofreading vs 50.8% for `tinyasr`), preventing dropped text from hallucinations |
+| **Chrome Extension / OBS live bilingual subtitles** | `nano` | `plamo-3-translate-0.8b-MLX-4bit` | Default low-latency pairing; `0.8b` translates ~3× faster than `2b` and ~8.5× faster than `8b`, ideal for streaming |
+| **Live subtitles (ASR-only, no translation)** | `2b` (or `tinyasr`) | None | `2b` offers consistent accuracy; pick `tinyasr` to avoid GPU usage and minimize unified memory footprint |
+| **Long videos to polished articles** | `tinyasr` or `2b` (by audio quality) | With LLM: direct translate & polish<br>Fully offline: `plamo-3-translate-2b` (balanced) or `8b` (best quality) | An OpenAI-compatible LLM translates & fixes ASR proper nouns fastest; offline, `2b` gives the best speed/quality balance |
+
 > [!TIP]
 > **New to GitHub? Copy & paste this prompt to your AI coding assistant (e.g. Antigravity, Cursor, Claude Code):**
 > ```text
